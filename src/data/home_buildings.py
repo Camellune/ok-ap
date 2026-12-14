@@ -1,18 +1,24 @@
 """Stable home building identities shared by navigation, production and the queue editor."""
 
 import json
+from dataclasses import dataclass
 from enum import StrEnum, auto, unique
 from functools import cache
 from pathlib import Path
 
-from src.data.feature_list import FeatureList
-
-RECIPE_DIR = Path(__file__).resolve().parents[2] / "assets" / "home_recipes"
+HOME_DIR = Path(__file__).resolve().parents[2] / "assets" / "home"
+BUILDING_DIR = HOME_DIR / "buildings"
 
 
 @cache
-def home_catalog() -> dict:
-    return json.loads((RECIPE_DIR / "recipes.json").read_text(encoding="utf-8"))
+def _buildings() -> dict:
+    return json.loads((BUILDING_DIR / "buildings.json").read_text(encoding="utf-8"))["buildings"]
+
+
+@dataclass(frozen=True, slots=True)
+class BuildingTemplate:
+    name: str
+    frames: int
 
 
 @unique
@@ -20,33 +26,31 @@ class HomeBuilding(StrEnum):
     """The lowercase member name is the persisted key. The numeric ID comes from home_building."""
 
     game_id: int
-    feature: FeatureList | None
 
-    def __new__(cls, key: str, game_id: int, feature: FeatureList | None = None):
+    def __new__(cls, key: str, game_id: int):
         member = str.__new__(cls, key)
         member._value_ = key
         member.game_id = game_id
-        member.feature = feature
         return member
 
     # Declaration order also determines the order in the production menu.
-    WORKBENCH = auto(), 10000, FeatureList.home_building_crafting_table
-    WORKSHOP = auto(), 20231, FeatureList.home_building_workshop
-    FURNACE = auto(), 20041, FeatureList.home_building_furnace
-    SMELTERY = auto(), 20201, FeatureList.home_building_smeltery
-    TANNING_TABLE = auto(), 20071, FeatureList.home_building_tanning_table
-    TANNERY = auto(), 20211, FeatureList.home_building_tannery
-    SPINNING_WHEEL = auto(), 20081, FeatureList.home_building_spinning_wheel
-    WEAVERY = auto(), 20221, FeatureList.home_building_weavery
-    ALCHEMY = auto(), 90011, FeatureList.home_building_alchemy
-    RESONANCE = auto(), 110011, FeatureList.home_building_resonance
-    MILL = auto(), 20141, FeatureList.home_building_mill
-    COOKING_POT = auto(), 100011, FeatureList.home_building_pot
-    COOKING_SHOP = auto(), 20271, FeatureList.home_building_kitchen
+    WORKBENCH = auto(), 10000
+    WORKSHOP = auto(), 20231
+    FURNACE = auto(), 20041
+    SMELTERY = auto(), 20201
+    TANNING_TABLE = auto(), 20071
+    TANNERY = auto(), 20211
+    SPINNING_WHEEL = auto(), 20081
+    WEAVERY = auto(), 20221
+    ALCHEMY = auto(), 90011
+    RESONANCE = auto(), 110011
+    MILL = auto(), 20141
+    COOKING_POT = auto(), 100011
+    COOKING_SHOP = auto(), 20271
 
-    ELEMENTAL_KILN = auto(), 20091, FeatureList.home_building_elemental_kiln
-    FORGE = auto(), 20241, FeatureList.home_building_forge
-    HATCH_STATION = auto(), 30231, FeatureList.home_hatch_station
+    ELEMENTAL_KILN = auto(), 20091
+    FORGE = auto(), 20241
+    HATCH_STATION = auto(), 30231
     WEAPON_BENCH = auto(), 20051
     ARMOR_BENCH = auto(), 20101
     ARMOR_SHOP = auto(), 20251
@@ -104,18 +108,33 @@ class HomeBuilding(StrEnum):
         return _BY_ID[game_id]
 
     @property
-    def template(self) -> FeatureList:
-        if self.feature is None:
-            raise ValueError(f"No building template for {self.value}")
-        return self.feature
+    @cache
+    def template(self) -> BuildingTemplate | None:
+        if name := self._record.get("template"):
+            return BuildingTemplate(Path(name).name, self._record["animation_frames"])
+        return None
 
     @property
     def _record(self) -> dict:
-        return home_catalog()["buildings"][str(self.game_id)]
+        return _buildings()[str(self.game_id)]
 
     @property
     def display_name(self) -> str:
         return self._record["name"]
+
+    @property
+    def equipment_layout(self) -> bool:
+        # Weapon and armor production use the equipment book.
+        return self._record.get("production_type") in (7, 16)
+
+    @property
+    def collection_layout(self) -> bool:
+        return "collection_plan" in self._record
+
+    @property
+    def preview_icon(self) -> str | None:
+        name = self._record.get("preview_icon")
+        return Path(name).name if name else None
 
     @property
     def compact_cards(self) -> bool:

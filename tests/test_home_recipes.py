@@ -5,10 +5,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from src.data.home_buildings import RECIPE_DIR, HomeBuilding
+from src.data.home_buildings import HomeBuilding
 from src.data.home_recipes import (
     FORGING_RECIPES_BY_ID,
     HOME_RECIPES,
+    RECIPE_DIR,
     RECIPES_BY_BUILDING,
     RECIPES_BY_ID,
     ForgingRecipe,

@@ -3,7 +3,6 @@
 import re
 
 import cv2
-from cv2.typing import MatLike
 from ok import WaitFailedException
 
 from src.core.base_game_task import BaseGameTask
@@ -11,7 +10,8 @@ from src.data.feature_list import FeatureList
 from src.data.home_buildings import HomeBuilding
 from src.data.home_production_queue import ProductionEntry, ProductionStatus
 from src.data.home_recipes import RECIPES_BY_BUILDING, HomeRecipe
-from src.data.page import PageNotFoundError, page_home_building
+from src.data.page import PageNotFoundError
+from src.image.home_buildings import BUILDING_GRID
 from src.image.home_recipes import RECIPE_GRID, find_recipe_cards, matches_recipe_detail
 from src.image.stability import hamming_distance, perceptual_hash
 from src.tasks.home_orders.interface import OrderReadError, clean, crop, item_name, ratio
@@ -23,7 +23,6 @@ QUANTITY_ROW_Y = 0.762
 QUEUE_CLAIM_BOX = (0.210, 0.490, 0.248, 0.883)
 QUEUE_SLOT_CENTERS = tuple(0.540 + index * 0.092 for index in range(HomeBuildingTask.QUEUE_CAPACITY))
 MAX_RECIPE_SCROLLS = 18
-PRODUCTION_BUILDING_FEATURES = [building.template for building in RECIPES_BY_BUILDING]
 RECIPE_TABS = {1008: "merchandise", 1009: "adventure"}
 RECIPE_TAB_BOX = (0.245, 0.143, 0.627, 0.190)
 RECIPE_TAB_FEATURES = {
@@ -50,10 +49,6 @@ class RecipeNotFoundError(OrderReadError):
 class ProductionBuildingTask(HomeBuildingTask):
     """One building type, operating within the scheduler's existing task run."""
 
-    BUILDING_GRID = (0.0880, 0.1213, 0.7995, 0.8694)
-    BUILDING_DETAIL_BOX = (0.10, 0.30, 0.23, 0.49)
-    BUILDING_DETAIL_THRESHOLD = 0.6
-
     def __init__(self, scheduler: BaseGameTask, building: HomeBuilding):
         super().__init__(scheduler.executor, scheduler._app)
         if building not in RECIPES_BY_BUILDING:
@@ -68,43 +63,6 @@ class ProductionBuildingTask(HomeBuildingTask):
 
     def active_time(self) -> float:
         return self._scheduler.active_time()
-
-    def _on_building(self, frame: MatLike) -> bool:
-        if self._ui_page_appear_in_frame(page_home_building, frame):
-            return False
-        if self._matches_building_detail(frame, self.building.template):
-            return True
-        # Assigned workers overlap the building artwork. For a partial match require
-        # both a real queue and a clear lead over every other building.
-        return (
-            self._production_queue_visible(frame)
-            and self._matches_building_detail(frame, self.building.template, threshold=0.50)
-            and not self._matches_building_detail(
-                frame, [f for f in PRODUCTION_BUILDING_FEATURES if f != self.building.template], threshold=0.45
-            )
-        )
-
-    def _matches_building_detail(
-        self, frame: MatLike, features: FeatureList | list[FeatureList], threshold: float = BUILDING_DETAIL_THRESHOLD
-    ) -> bool:
-        return (
-            self.find_one(
-                features,
-                box=self.box_of_screen(*self.BUILDING_DETAIL_BOX),
-                threshold=threshold,
-                frame=frame,
-            )
-            is not None
-        )
-
-    def _return_to_building_list(self):
-        frame = self._next_production_frame()
-        if self._ui_page_appear_in_frame(page_home_building, frame):
-            return
-        if self._production_queue_visible(frame) or self._matches_building_detail(frame, PRODUCTION_BUILDING_FEATURES):
-            self.send_key("esc", after_sleep=0.6)
-        if not self.ui_ensure(page_home_building):
-            raise OrderReadError("Could not reach Building Management")
 
     def _log_read_failure(self, entry: ProductionEntry, error: Exception):
         entry.status = ProductionStatus.READ_FAILED
@@ -137,7 +95,7 @@ class ProductionBuildingTask(HomeBuildingTask):
                     continue
                 found = True
                 try:
-                    self.click_box(target)
+                    self.click_box(target, after_sleep=0)
                     self.wait_building_open()
                 except WaitFailedException as exc:
                     self._log_read_failure(entry, exc)
@@ -151,7 +109,7 @@ class ProductionBuildingTask(HomeBuildingTask):
 
     def _scroll_building_list(self, *, down: bool) -> bool:
         """Move two rows; report whether the grid stayed at the same boundary."""
-        area = self.box_of_screen(*self.BUILDING_GRID)
+        area = self.box_of_screen(*BUILDING_GRID)
         before = perceptual_hash(area.crop_frame(self._next_production_frame()))
         self.scroll_relative(0.5, 0.5, -18 if down else 18, after_sleep=0.2)
         after = perceptual_hash(area.crop_frame(self._next_production_frame()))

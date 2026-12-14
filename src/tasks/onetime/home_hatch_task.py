@@ -4,7 +4,7 @@ from ok import Box, WaitFailedException
 
 from src.data.feature_list import FeatureList
 from src.data.home_buildings import HomeBuilding
-from src.data.page import page_home, page_home_building, page_main
+from src.data.page import page_home, page_main
 from src.icons import Icons
 from src.image.button_detector import ButtonThresholds
 from src.tasks.onetime.home_building_task import HomeBuildingTask
@@ -72,6 +72,7 @@ class HomeHatchTask(HomeBuildingTask):
         attempts = 0
         closing_result = False
         returning = False
+        retry_at = 0.0
         # 每个阶段沿用 10 秒超时。通知可能持续数十秒，等待其消失也受单次领取总时限约束。
         phase_start = self.active_time()
         for frame in self.loop(45, raise_if_time_out=False):
@@ -86,7 +87,10 @@ class HomeHatchTask(HomeBuildingTask):
                 if not closing_result:
                     closing_result = True
                     phase_start = now
-                self.click(0.5, 0.93, after_sleep=1)
+                    retry_at = now
+                if now >= retry_at:
+                    self.click(0.5, 0.93, after_sleep=0)
+                    retry_at = now + 1
                 continue
 
             if not self._production_queue_visible(frame):
@@ -94,11 +98,12 @@ class HomeHatchTask(HomeBuildingTask):
                 if self._challenge_visible(frame):
                     if not returning:
                         self.logger.warning("孵化领取：误入危机讨伐，返回孵化柱")
-                        self.send_key("esc", after_sleep=1)
+                        self.send_key("esc", after_sleep=0)
                         returning = True
                         phase_start = now
-                elif returning and any(
-                    self._ui_page_appear_in_frame(page, frame) for page in (page_home_building, page_home, page_main)
+                elif returning and (
+                    self._building_list_visible(frame)
+                    or any(self._ui_page_appear_in_frame(page, frame) for page in (page_home, page_main))
                 ):
                     raise _LeftHatchStation(self.tr("未能确认孵化领取结果。"))
                 continue
@@ -111,8 +116,7 @@ class HomeHatchTask(HomeBuildingTask):
                 self.sleep(0.2)
                 continue
 
-            if attempts >= 3:
-                self.sleep(0.1)
+            if attempts >= 3 or now < retry_at:
                 continue
             if basket := self.find_one(FeatureList.home_hatch_collect, box=area, frame=frame):
                 if not attempts:
@@ -122,12 +126,13 @@ class HomeHatchTask(HomeBuildingTask):
                 attempts += 1
                 returning = False
                 self.logger.info(f"孵化领取：第 {index} 次领取，尝试 {attempts}")
-                self.click_box(basket, after_sleep=1)
+                self.click_box(basket, after_sleep=0)
+                retry_at = now + 1
             elif not attempts:
                 # 仅在未点击且队列持续可见时判空，过场和点击后短暂消失的篮子不算完成。
                 if empty_since is None:
                     empty_since = now
-                elif now - empty_since >= 2:
+                elif now - empty_since >= 0.25:
                     return False
 
         self.logger.warning(f"孵化领取：第 {index} 次领取未确认，尝试 {attempts} 次")

@@ -9,7 +9,7 @@ from ok.feature.FeatureSet import FeatureSet
 
 from src.config import config
 from src.data.feature_list import FeatureList
-from src.data.page import page_main
+from src.data.page import page_home, page_main
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 from src.tasks.onetime.home_hatch_task import HatchClaimFailed, HomeHatchTask
@@ -188,9 +188,17 @@ class TestHomeHarvest(unittest.TestCase):
         task.ui_ensure = Mock()
         task.loop = Mock(return_value=replay())
         task.click = Mock()
+        task.send_key = Mock()
         task.sleep = Mock()
         task.claim()
         return task
+
+    def test_claim_leaves_building_list_once_before_opening_home(self):
+        grid = _imread(SCREENSHOTS / "home_buildings_idle.png")
+        task = self.claim_frames(grid, self.home)
+        task.send_key.assert_called_once_with("esc", after_sleep=0)
+        task.ui_ensure.assert_called_once_with(page_home)
+        self.claim_frames(self.home).send_key.assert_not_called()
 
     def test_levelup_closes_across_medal_colors(self):
         medal = self.popup[MEDAL]

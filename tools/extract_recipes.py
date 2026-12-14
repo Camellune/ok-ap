@@ -1,4 +1,4 @@
-"""从 PC 热更新资源生成家园配方表及物品识别用的透明原图。"""
+"""从 PC 热更新资源生成家园配方、无损物品图标和预计算建筑模板。"""
 
 from __future__ import annotations
 
@@ -8,17 +8,26 @@ import json
 import re
 import sys
 import tempfile
-from collections import defaultdict
+from collections import Counter, defaultdict
+from contextlib import contextmanager
 from pathlib import Path
+
+import cv2
+import numpy as np
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.data.home_recipe_ids import RECIPE_IDS
+from src.image.home_buildings import compile_building_template, decode_building_template
 from tools.game_assets import TableArchive, configure_unitypy, decode_texture2d
 from tools.game_cdn import GameResources, add_cdn_arguments
 
-DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "assets" / "home_recipes"
+DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "assets" / "home"
+SUPPORTED_RECIPE_IDS = frozenset(RECIPE_IDS.values())
 ICON_DIRECTORY = "UI/Icon/Item/"
+BUILDING_DIRECTORY = "UI/Icon/HomeBuilding/"
+ANIMATION_DIRECTORY = "UI/Texture/FrameTexture/"
 ICON_SIZE = 252
 
 
@@ -38,13 +47,48 @@ class RecipeCatalog:
         self.lang = lang
         self.reward_tables = {r["id"]: r["tableName"] for r in self.rows("reward_type")}
         self.indexes = {}
-        self.buildings = {
-            row["id"]: {"name": self.name("home_building", row["id"])} for row in self.rows("home_building")
-        }
+        self.buildings = {}
+        groups = {r["groupId"]: r["type"] for r in self.rows("home_building_group")}
+        tabs = {r["id"]: r["homeManageTab"] for r in self.rows("home_building_type")}
+        for row in self.rows("home_building"):
+            building = {"name": self.name("home_building", row["id"])}
+            self.buildings[row["id"]] = building
+            # Keep every ID, but only managed buildings have cards to recognise.
+            if not tabs[groups[row["groupId"]]]:
+                continue
+            if not row["buildingPixelIcon"]:
+                raise ValueError(f"缺少管理页建筑图标 {row['id']}")
+            building["icon"] = row["buildingPixelIcon"]
+            if row["frameTexture"]:
+                source = self.row("frame_texture", row["frameTexture"])
+                building["animation"] = {
+                    "image": source["frameImage"],
+                    "columns": source["column"],
+                    "rows": source["row"],
+                    "frames": source["frameNum"],
+                }
+        # Several mines reuse both the idle icon and the entire work cycle.
+        # The first entry of their collection preview identifies the ore even
+        # when the floating reward shows a secondary drop.
+        appearances = Counter(b["icon"] for b in self.buildings.values() if "icon" in b)
+        for row in self.rows("home_building_homecollection"):
+            building = self.buildings[row["id"]]
+            plan_id = int(row["planID"])
+            building["collection_plan"] = plan_id
+            if "icon" in building and appearances[building["icon"]] > 1:
+                plan = self.row("home_building_collectionplan", plan_id)
+                first = self.row("products_collection", _ids(plan["products"])[0])
+                (item,) = self.items(first["dropShow"])
+                building["preview_icon"] = self.row(self.reward_tables[item["type"]], item["id"])["icon"]
         self.production_groups = defaultdict(list)
         for row in self.rows("home_building_production"):
             building = self.buildings[row["id"]]
-            building.update(production_group=row["groupId"], list_type=row["productListype"], tabs=_ids(row["tab"]))
+            building.update(
+                production_group=row["groupId"],
+                production_type=row["type"],
+                list_type=row["productListype"],
+                tabs=_ids(row["tab"]),
+            )
             # Zero is the placeholder group, also used by the non-production hatchery.
             if row["groupId"]:
                 self.production_groups[row["groupId"]].append({"id": row["id"], "name": building["name"]})
@@ -143,7 +187,7 @@ class RecipeCatalog:
                 recipe["tab_id"] = row["tabId"]
                 if quality:
                     recipe["quality_id"] = quality["id"]
-                if output["type"] == 3:
+                if output["type"] == 3 and row["id"] in SUPPORTED_RECIPE_IDS:
                     recipe["icon"] = self.row("common_item", output["id"])["icon"]
                 recipe["outputs"] = []
                 recipes[key] = recipe
@@ -153,7 +197,7 @@ class RecipeCatalog:
                     recipe["groups"] != _ids(row["group"])
                     or recipe["tab_id"] != row["tabId"]
                     or recipe["portable"] != bool(row.get("isQuickProduct"))
-                    or recipe["icon"] != self.row("common_item", output["id"])["icon"]
+                    or ("icon" in recipe and recipe["icon"] != self.row("common_item", output["id"])["icon"])
                     or recipe["ingredients"] != self.ingredients(row, quality)
                 ):
                     raise ValueError(f"不同品质的配方结构不一致 {row['id']}")
@@ -230,64 +274,165 @@ def write_csv(data, dest: Path):
                 )
 
 
+class HomeTextures:
+    """Decode only referenced textures. Full-size building art never needs to be written to disk."""
+
+    def __init__(self, resources: GameResources):
+        self.resources = resources
+        self.unity = configure_unitypy()
+        self.roots = {
+            ICON_DIRECTORY: "Assets/Arts/",
+            BUILDING_DIRECTORY: "Assets/Arts/",
+            ANIMATION_DIRECTORY: "Assets/ResourcesAssets/",
+        }
+        self.assets = {prefix: resources.assets_by_prefix(root + prefix) for prefix, root in self.roots.items()}
+
+    @contextmanager
+    def _image(self, name, prefix):
+        if not re.fullmatch(prefix + r"[\w-]+\.png", name):
+            raise ValueError(f"未知的家园纹理路径 {name}")
+        asset = self.assets[prefix][self.roots[prefix] + name]
+        with decode_texture2d(self.unity, self.resources.read_bundle(asset), name) as image:
+            if image.mode != "RGBA" or not image.getbbox():
+                raise ValueError(f"无效的家园纹理 {name} {image.mode}")
+            yield image
+
+    def item(self, name: str, folder: Path) -> str:
+        file = folder / Path(name).with_suffix(".webp").name
+        if not file.exists():
+            with self._image(name, ICON_DIRECTORY) as image:
+                if image.size != (ICON_SIZE, ICON_SIZE):
+                    raise ValueError(f"物品图标尺寸变化 {name} {image.size}")
+                # Keep RGB values under zero alpha. The matcher resizes before applying the alpha mask.
+                image.save(file, format="WEBP", lossless=True, exact=True, method=4)
+                decoded = cv2.imdecode(np.fromfile(file, np.uint8), cv2.IMREAD_UNCHANGED)
+                if decoded is None or not np.array_equal(decoded, cv2.cvtColor(np.asarray(image), cv2.COLOR_RGBA2BGRA)):
+                    raise ValueError(f"物品图标无损校验失败 {name}")
+        return file.name
+
+    def sprites(self, icon, animation):
+        with self._image(icon, BUILDING_DIRECTORY) as image:
+            idle = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGBA2BGRA)
+        if not animation:
+            return [idle]
+        name = animation["image"]
+        cols, rows, count = animation["columns"], animation["rows"], animation["frames"]
+        with self._image(name, ANIMATION_DIRECTORY) as image:
+            if min(cols, rows, count) < 1 or count > cols * rows or image.width % cols or image.height % rows:
+                raise ValueError(f"建筑动画尺寸或帧数变化 {name} {image.size} {animation}")
+            sheet = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGBA2BGRA)
+            w, h = image.width // cols, image.height // rows
+        # Static icons have extra transparent padding above and to the right.
+        frames = [idle[-h:, :w]]
+        for index in range(count):
+            x, y = index % cols * w, index // cols * h
+            cell = sheet[y : y + h, x : x + w]
+            if not cell[:, :, 3].any():
+                raise ValueError(f"建筑动画空帧 {name} {index}")
+            frames.append(cell)
+        return frames
+
+
+def _export_textures(resources, recipes, buildings, stage):
+    source = HomeTextures(resources)
+    icons = stage / "recipes/icons"
+    previews = stage / "buildings/icons"
+    templates = stage / "buildings/templates"
+    for folder in (icons, previews, templates):
+        folder.mkdir(parents=True)
+    for recipe in recipes:
+        if icon := recipe.get("icon"):
+            recipe["icon"] = source.item(icon, icons)
+
+    compiled = {}
+    for building in buildings.values():
+        if preview := building.get("preview_icon"):
+            building["preview_icon"] = source.item(preview, previews)
+        if not (icon := building.pop("icon", None)):
+            continue
+        animation = building.pop("animation", None)
+        if icon not in compiled:
+            ref, data = compile_building_template(source.sprites(icon, animation))
+            decode_building_template(ref, data)
+            (templates / ref.name).write_bytes(data)
+            compiled[icon] = animation, ref
+        previous, ref = compiled[icon]
+        if previous != animation:
+            raise ValueError(f"建筑动画分帧不一致 {icon}")
+        building.update(template=ref.name, animation_frames=ref.frames)
+    if not compiled or not any(icons.iterdir()):
+        raise ValueError("缺少家园纹理，取消更新")
+
+
+def _managed_files(recipes, buildings):
+    """Only files referenced by our snapshots may be replaced or retired."""
+    files = {Path("recipes/icons") / Path(r["icon"]).name for r in recipes if "icon" in r}
+    for record in buildings.values():
+        if template := record.get("template"):
+            files.add(Path("buildings/templates") / Path(template).name)
+        if preview := record.get("preview_icon"):
+            files.add(Path("buildings/icons") / Path(preview).name)
+        # Migrate the previous PNG export, including its idle icons and sheets.
+        if icon := record.get("icon"):
+            files.add(Path("buildings/icons") / Path(icon).name)
+        if animation := record.get("animation"):
+            files.add(Path("buildings/animations") / Path(animation["image"]).name)
+    return {p for p in files if re.fullmatch(r"[\w-]+\.(?:png|webp|bin)", p.name)}
+
+
 def extract_recipes(resources: GameResources, output: Path, csv_path: Path | None = None):
     if not resources.archive.languages:
         raise ValueError("资源表没有可用的本地化语言")
     lang = resources.archive.languages[0]
     catalog = RecipeCatalog(resources.archive, lang)
     recipes, skipped = catalog.recipes()
+    metadata = {"server": resources.server, "version": resources.version, "language": lang}
     data = {
-        "server": resources.server,
-        "version": resources.version,
-        "language": lang,
+        **metadata,
         "icon_size": ICON_SIZE,
-        "buildings": catalog.buildings,
         "skipped_empty_product_rows": skipped,
         "recipes": recipes,
         "forging_recipes": list(catalog.forging_recipes()),
     }
-    icons = sorted({r["icon"] for r in recipes if "icon" in r})
-    if not icons or not data["forging_recipes"]:
-        raise ValueError("缺少物品图标或锻造配方，取消更新")
-    assets = resources.assets_by_prefix("Assets/Arts/" + ICON_DIRECTORY)
-    unity = configure_unitypy()
-    output.mkdir(parents=True, exist_ok=True)
-    target = output / "icons"
-    target.mkdir(exist_ok=True)
-    old_catalog = output / "recipes.json"
-    old_icons = set()
-    if old_catalog.exists():
-        old = json.loads(old_catalog.read_text(encoding="utf-8"))
-        old_recipes = old["recipes"] if "recipes" in old else old["products"]
-        old_icons = {Path(r["icon"]).name for r in old_recipes if "icon" in r}
+    catalogs = {
+        "recipes/recipes.json": data,
+        "buildings/buildings.json": {**metadata, "buildings": catalog.buildings},
+    }
+    if not data["forging_recipes"]:
+        raise ValueError("缺少锻造配方，取消更新")
+    old = {}
+    for path in catalogs:
+        if (output / path).is_file():
+            old.update(json.loads((output / path).read_text(encoding="utf-8")))
+    previous = _managed_files(old.get("recipes", []), old.get("buildings", {}))
 
-    # Validate the complete new snapshot before publishing any files.
+    # Validate both catalogs and all referenced textures before publishing either.
+    output.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         stage = Path(tmp)
-        for icon in icons:
-            if not re.fullmatch(ICON_DIRECTORY + r"[\w-]+\.png", icon):
-                raise ValueError(f"未知的物品图标路径 {icon}")
-            asset = assets["Assets/Arts/" + icon]
-            with decode_texture2d(unity, resources.read_bundle(asset), icon) as image:
-                if image.mode != "RGBA" or image.size != (ICON_SIZE, ICON_SIZE) or not image.getbbox():
-                    raise ValueError(f"物品图标格式或尺寸变化 {icon} {image.mode} {image.size}")
-                image.save(stage / Path(icon).name)
-        new_icons = {path.name for path in stage.iterdir()}
-        (stage / "recipes.json").write_text(
-            json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
-        )
-        for name in sorted(new_icons):
-            (stage / name).replace(target / name)
-        (stage / "recipes.json").replace(old_catalog)
-        for name in old_icons - new_icons:
-            if re.fullmatch(r"[\w-]+\.png", name):
-                (target / name).unlink(missing_ok=True)
+        _export_textures(resources, recipes, catalog.buildings, stage)
+        current = _managed_files(recipes, catalog.buildings)
+        for path, document in catalogs.items():
+            (stage / path).write_text(
+                json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
+            )
+        for path in current:
+            (output / path).parent.mkdir(parents=True, exist_ok=True)
+            (stage / path).replace(output / path)
+        for path in catalogs:
+            (stage / path).replace(output / path)
+        for obsolete in previous - current:
+            (output / obsolete).unlink(missing_ok=True)
+        legacy = output / "buildings/animations"
+        if legacy.is_dir() and not any(legacy.iterdir()):
+            legacy.rmdir()
     if csv_path:
         write_csv(data, csv_path)
     print(
         f"{resources.source} / {lang}：{len(recipes)} 组配方，"
         f"{sum(len(r['outputs']) for r in recipes)} 条产出，{len(data['forging_recipes'])} 条锻造，"
-        f"{len(icons)} 张物品图，跳过无产出行 {skipped}"
+        f"{sum(p.suffix == '.webp' for p in current)} 张无损图标，"
+        f"{sum(p.suffix == '.bin' for p in current)} 份建筑模板，跳过无产出行 {skipped}"
     )
 
 
@@ -298,7 +443,7 @@ def main():
     parser.add_argument("--csv", type=Path, help="另存便于人工核对的配方清单")
     args = parser.parse_args()
     resources = GameResources.from_args(args)
-    output = args.output or (DEFAULT_OUTPUT if args.server == "cn" else resources.directory / "home_recipes")
+    output = args.output or (DEFAULT_OUTPUT if args.server == "cn" else resources.directory / "home")
     extract_recipes(resources, output, args.csv)
 
 

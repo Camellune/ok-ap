@@ -3,12 +3,15 @@
 from typing import Final
 
 from cv2.typing import MatLike
+from ok import WaitFailedException
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.home_buildings import HomeBuilding
-from src.data.page import page_home, page_home_building, page_main
+from src.data.home_recipes import RECIPES_BY_BUILDING
+from src.data.page import page_home, page_main
+from src.image.home_buildings import BUILDING_GRID, building_grid_clear, find_building_cards, matches_building_detail
 from src.image.stability import hamming_distance, perceptual_hash
 
 
@@ -17,8 +20,8 @@ class HomeBuildingTask(BaseGameTask):
 
     家园建筑扫描流程：
     ├─ 进入建筑管理
-    ├─ 每轮扫描两行
-    │  ├─ _find_row_buildings 多帧检测建筑，按行列去重
+    ├─ 每轮扫描可见建筑
+    │  ├─ _find_row_buildings 单帧识别所有可见行
     │  ├─ 按行列倒序逐个调用 _visit_building
     │  │  ├─ 点击建筑，等待生产队列出现
     │  │  ├─ 调用子类处理建筑
@@ -28,10 +31,6 @@ class HomeBuildingTask(BaseGameTask):
     └─ 扫描结束后返回主界面
     """
 
-    ROW_COUNT: Final = 2
-    COLUMN_COUNT: Final = 4
-    ROW_BOUNDARIES: Final = (0.20, 0.78)
-    COLUMN_BOUNDARIES: Final = (0.08, 0.80)
     MAX_SCROLLS: Final = 5
     IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
     QUEUE_CAPACITY = 4
@@ -51,14 +50,14 @@ class HomeBuildingTask(BaseGameTask):
             is not None
         )
 
-    def wait_building_open(self, pre_action=None) -> None:
-        """等待普通布局或锻造铺的生产队列出现。
+    def _on_building(self, frame) -> bool:
+        # 列表滚动时也会经过同一坐标，队列和建筑必须在同一帧内出现。
+        return self._production_queue_visible(frame) and matches_building_detail(frame, self.building)
 
-        Args:
-            pre_action: 每次检查前执行的操作。
-        """
+    def wait_building_open(self, pre_action=None) -> None:
+        """翻书完成并确认目标建筑后即可操作。"""
         self.wait_until(
-            lambda: self._production_queue_visible(self.frame),
+            lambda: self._on_building(self.frame),
             time_out=10,
             pre_action=pre_action,
             raise_if_not_found=True,
@@ -81,7 +80,7 @@ class HomeBuildingTask(BaseGameTask):
         """处理已打开的建筑，由子类实现。"""
         raise NotImplementedError
 
-    def _wait_click_claim(self, area: Box, time_out: float = 2, after_sleep: float = 1):
+    def _wait_click_claim(self, area: Box, time_out: float = 0.25, after_sleep: float = 0):
         """等待家园建筑详情中的领取篮子出现并点击。
 
         Args:
@@ -100,24 +99,40 @@ class HomeBuildingTask(BaseGameTask):
             after_sleep=after_sleep,
         )
 
-    def _find_row_buildings(self) -> dict[tuple[int, int], Box]:
-        """多帧识别两行建筑，并按行列去重。
+    def _building_list_visible(self, frame) -> bool:
+        return frame is not None and self.find_one(FeatureList.home_building_check, frame=frame) is not None
 
-        Returns:
-            dict[tuple[int, int], Box]: 行列序号到匹配位置的映射。
-        """
-        area = self.box_of_screen(
-            self.COLUMN_BOUNDARIES[0], self.ROW_BOUNDARIES[0], self.COLUMN_BOUNDARIES[-1], self.ROW_BOUNDARIES[-1]
-        )
-        stations: dict[tuple[int, int], Box] = {}
-        # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
-        for frame in self.loop(2, raise_if_time_out=False):
-            for station in self.find_feature(self.building.template, box=area, frame=frame, threshold=0.8):
-                column = int((station.center()[0] - area.x) * self.COLUMN_COUNT / area.width)
-                row = int((station.center()[1] - area.y) * self.ROW_COUNT / area.height)
-                if 0 <= column < self.COLUMN_COUNT and 0 <= row < self.ROW_COUNT and (row, column) not in stations:
-                    stations[row, column] = station
-        return stations
+    def _building_list_ready(self, frame) -> bool:
+        return self._building_list_visible(frame) and building_grid_clear(frame)
+
+    def _building_list_frame(self):
+        """返回时右侧页签先于详情面板淡出，等到卡片之间露出纸面再读列表。"""
+        for frame in self.loop(5, raise_if_time_out=False):
+            if self._building_list_ready(frame):
+                return frame
+        raise WaitFailedException("Building Management did not appear")
+
+    def _find_row_buildings(self) -> dict[tuple[int, int], Box]:
+        """第一张有效列表帧即返回，包括没有目标建筑的情况。"""
+        return find_building_cards(self._building_list_frame(), self.building)
+
+    def _close_building(self) -> None:
+        self.send_key("esc", after_sleep=0)
+        self._building_list_frame()
+
+    def _return_to_building_list(self) -> None:
+        """复用已打开的列表，从生产详情返回，或从家园主页点击管理入口。"""
+        frame = self.next_frame()
+        if frame is None:
+            raise WaitFailedException("Missing frame while opening Building Management")
+        if self._building_list_visible(frame):
+            return
+        if self._production_queue_visible(frame) or any(matches_building_detail(frame, b) for b in RECIPES_BY_BUILDING):
+            self._close_building()
+            return
+        if not self.ui_ensure(page_home):
+            raise WaitFailedException("Could not reach home")
+        self.wait_click_feature(FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=0)
 
     def _visit_building(self, station: Box) -> None:
         """进入建筑，处理后返回建筑管理。
@@ -126,16 +141,19 @@ class HomeBuildingTask(BaseGameTask):
             station: 建筑模板匹配框。
         """
 
+        retry_at = 0.0
+
         def enter():
-            # 翻书时建筑列表已消失，避免再次点击详情页。
-            if self.ui_page_appear(page_home_building):
-                self.click_box(station, after_sleep=1)
+            nonlocal retry_at
+            now = self.active_time()
+            if now >= retry_at and self._building_list_ready(self.frame):
+                self.click_box(station, after_sleep=0)
+                retry_at = now + 1
 
         self.wait_building_open(pre_action=enter)
         self.logger.info(f"建筑扫描：已进入坐标 {station.center()} 的建筑")
         self.process_building()
-        self.send_key("esc", after_sleep=1)
-        self.ui_ensure(page_home_building)
+        self._close_building()
 
     def _scroll_to_next_row_at_end(self) -> bool:
         """向下滚动两行，并判断列表是否已到末尾。
@@ -143,7 +161,7 @@ class HomeBuildingTask(BaseGameTask):
         Returns:
             bool: 滚动前后的列表画面近似不变时返回 True。
         """
-        area = self.box_of_screen(0.0880, 0.1213, 0.7995, 0.8694)
+        area = self.box_of_screen(*BUILDING_GRID)
         before = perceptual_hash(area.crop_frame(self.next_frame()))
         self.scroll_relative(0.5, 0.5, -18, after_sleep=0.2)
         after = perceptual_hash(area.crop_frame(self.next_frame()))
@@ -151,12 +169,10 @@ class HomeBuildingTask(BaseGameTask):
 
     def run(self) -> None:
         """遍历建筑列表，处理目标建筑并返回主界面。"""
-        self.ui_ensure(page_home)
-        self.wait_click_feature(FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=1)
-        self.ui_ensure(page_home_building)
+        self._return_to_building_list()
         matched = 0
         for scroll_index in range(self.MAX_SCROLLS):
-            self.logger.info(f"建筑扫描：检查第 {scroll_index * self.ROW_COUNT + 1} 行起的两行")
+            self.logger.info(f"建筑扫描：检查第 {scroll_index + 1} 屏")
             stations = self._find_row_buildings()
             # 末尾画面可能与上一屏重叠，倒数第二行可能已识别过，因此先处理最后一行。
             for indices in sorted(stations, reverse=True):
@@ -169,4 +185,6 @@ class HomeBuildingTask(BaseGameTask):
                 break
         else:
             self.logger.warning(f"建筑扫描：达到 {self.MAX_SCROLLS} 次滚动上限")
+        self._building_list_frame()
+        self.send_key("esc", after_sleep=0)
         self.ui_ensure(page_main)

@@ -165,62 +165,32 @@ class HatchClaimTests(unittest.TestCase):
         self.task.wait_click_feature = Mock()
         self.task.wait_building_open = Mock()
         self.task._find_row_buildings = Mock(return_value={(0, 0): Box(30, 30, 50, 50)})
-        self.replay(*([self.queue, self.raid, self.grid] * 2))
+        self.replay(*([self.grid, self.queue, self.raid, self.grid] * 2))
         with self.assertRaises(HatchClaimFailed):
             self.task.run()
         self.assertEqual(self.task._find_row_buildings.call_count, 2)
-        self.assertEqual(self.actions, [(1, "home_hatch_collect"), (2, "esc"), (4, "home_hatch_collect"), (5, "esc")])
+        self.task.ui_ensure.assert_not_called()
+        self.task.wait_click_feature.assert_not_called()
+        self.assertEqual(self.actions, [(2, "home_hatch_collect"), (3, "esc"), (6, "home_hatch_collect"), (7, "esc")])
 
 
 class HomeHatchTaskTest(unittest.TestCase):
-    def test_scan_collects_matches_across_frames_once_per_column(self):
-        task = MagicMock()
-        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
-        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
-        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
-        task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
-        task.box_of_screen.return_value = Box(80, 14, 720, 29)
-        first = Box(100, 20, 10, 10)
-        repeated = Box(105, 20, 10, 10)
-        third = Box(470, 20, 10, 10)
-        task.loop.return_value = ["frame1", "frame2"]
-        task.find_feature.side_effect = [[first], [repeated, third]]
-        result = HomeBuildingTask._find_row_buildings(task)
-        self.assertEqual(result, {(0, 0): first, (0, 2): third})
-
-    def test_two_rows_in_same_column_are_distinct(self):
-        task = MagicMock()
-        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
-        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
-        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
-        task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
-        task.box_of_screen.return_value = Box(80, 140, 720, 580)
-        task.loop.return_value = ["frame1", "frame2"]
-        upper = Box(100, 200, 20, 20)
-        lower = Box(100, 500, 20, 20)
-        task.find_feature.side_effect = [[upper, lower], [upper, lower]]
-        result = HomeBuildingTask._find_row_buildings(task)
-        self.assertEqual(result, {(0, 0): upper, (1, 0): lower})
-
-    def test_bottom_two_rows_allow_empty_last_cell(self):
-        task = MagicMock()
-        task.ROW_COUNT = HomeBuildingTask.ROW_COUNT
-        task.COLUMN_COUNT = HomeBuildingTask.COLUMN_COUNT
-        task.ROW_BOUNDARIES = HomeBuildingTask.ROW_BOUNDARIES
-        task.COLUMN_BOUNDARIES = HomeBuildingTask.COLUMN_BOUNDARIES
-        task.box_of_screen.return_value = Box(154, 270, 1382, 572)
-        task.loop.return_value = ["frame"]
-        upper = [Box(x, 410, 60, 60) for x in (270, 617, 964, 1311)]
-        lower = [Box(x, 710, 60, 60) for x in (270, 617, 964)]
-        task.find_feature.return_value = upper + lower
-        result = HomeBuildingTask._find_row_buildings(task)
-        self.assertEqual(set(result), {(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (1, 1), (1, 2)})
+    def test_one_frame_finds_repeated_stations_and_preserves_empty_cells(self):
+        task = HomeHatchTask(Mock(), Mock(tr=str))
+        task.find_one = Mock(return_value=Box(0, 0, 10, 10))
+        frame = _read("ok_templates/home_hatch_list.png")
+        # Repeat the actual occupied hatchery cell at whole grid offsets.
+        frame[280:720, 240:700] = frame[690:1130, 1166:1626]
+        frame[690:1130, 240:700] = frame[690:1130, 1166:1626]
+        task.loop = Mock(return_value=[frame])
+        result = task._find_row_buildings()
+        self.assertEqual(set(result), {(0, 0), (1, 0), (1, 2)})
+        self.assertAlmostEqual(result[1, 2].center()[0], 1330, delta=6)
 
     def test_stops_mid_batch_at_building_limit(self):
         task = MagicMock()
         task.MAX_SCROLLS = 5
         task.MAX_BUILDINGS = 3
-        task.ROW_COUNT = 2
         task._find_row_buildings.side_effect = [
             {(0, 0): "first"},
             {(0, 0): "skip", (1, 0): "third", (1, 2): "second"},
@@ -236,7 +206,6 @@ class HomeHatchTaskTest(unittest.TestCase):
         task = MagicMock()
         task.MAX_SCROLLS = 5
         task.MAX_BUILDINGS = 3
-        task.ROW_COUNT = 2
         task._find_row_buildings.return_value = {}
         task._scroll_to_next_row_at_end.return_value = True
 

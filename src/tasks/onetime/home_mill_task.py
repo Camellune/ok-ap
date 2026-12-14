@@ -12,7 +12,6 @@ from ok import Box, TaskDisabledException
 from src.core.detector.ocr_detector import restore_ocr_slash
 from src.data.feature_list import FeatureList
 from src.data.home_buildings import HomeBuilding
-from src.data.page import page_home_building
 from src.icons import Icons
 from src.tasks.home_orders.interface import is_detail, item_name, material_choice_info
 from src.tasks.onetime.home_building_task import HomeBuildingTask
@@ -130,16 +129,7 @@ class HomeMillTask(HomeBuildingTask):
         )
 
     def _in_mill(self, frame) -> bool:
-        # 网格滚动时同一图标也可能经过详情页左侧，需排除建筑管理页。
-        if frame is None:
-            return False
-        icon = self.find_one(
-            self.building.template,
-            box=self.box_of_screen(0.1224, 0.3454, 0.2010, 0.4389),
-            threshold=0.6,
-            frame=frame,
-        )
-        return icon is not None and not self._ui_page_appear_in_frame(page_home_building, frame)
+        return self._on_building(frame)
 
     def _in_picker(self, frame) -> bool:
         if frame is None:
@@ -198,8 +188,7 @@ class HomeMillTask(HomeBuildingTask):
     def _leave_interrupted_mill(self):
         self._close_picker()
         if self._in_mill(self.next_frame()):
-            self.send_key("esc", after_sleep=1)
-            self.ui_ensure(page_home_building)
+            self._close_building()
 
     def run(self) -> None:
         self.total_started = 0
@@ -240,7 +229,6 @@ class HomeMillTask(HomeBuildingTask):
             raise
 
     def _claim_home_daily(self):
-        # claim 自己通过页面拓扑回到家园中枢。
         try:
             task = self.get_task_by_class(HomeDailyTask)
             if task is not None:
@@ -292,12 +280,14 @@ class HomeMillTask(HomeBuildingTask):
     def _collect(self) -> int:
         free = self._wait_idle_count()
         assert free is not None
+        if free == self.QUEUE_CAPACITY:
+            return free
         area = self.box_of_screen(*_FIRST_CLAIM_BOX)
 
         for attempt in range(2):
             if not self._wait_click_claim(area) and attempt == 0:
                 return free
-            updated = self._wait_idle_count(lambda count: count > free, settle_time=1, raise_on_timeout=False)
+            updated = self._wait_idle_count(lambda count: count > free, settle_time=0.15, raise_on_timeout=False)
             if updated is not None:
                 self.logger.info(f"磨坊领取已确认，空位 {free} → {updated}")
                 return updated

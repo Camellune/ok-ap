@@ -48,14 +48,17 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/workshop/` | [创意工坊](../workshop.md)的包校验、地图预览、HTTP 客户端与发布签名验证、安装事务、回退和运行时信任记录 |
 | `src/patches/` | 启动补丁。**是对框架内部实现的猴子补丁，升级 ok-script 前必须逐个复核** |
 | `src/data/feature_list.py` | 模板名枚举（**由标注自动生成**，代码里不要写裸字符串模板名） |
-| `src/data/home_buildings.py` | 家园建筑枚举、游戏 ID、识别模板和建筑元数据的读取 |
+| `src/data/home_buildings.py` | 家园建筑枚举、游戏 ID、模板索引和矿场预览图 |
+| `src/data/home_recipe_ids.py` | 提取工具和生产队列共用的配方配置键与游戏 ID |
 | `src/data/home_recipes.py` | 家园配方、原料与产物的模型，完整配方表和按建筑索引的已适配配方 |
 | `src/data/home_production_queue.py` | 生产队列的读写格式、参数校验、旧方案兼容、排产进度和状态 |
+| `src/image/home_buildings.py` | 建筑模板编解码、管理列表和详情页的单帧识别、翻页遮挡检查 |
 | `src/image/home_recipes.py` | 生产卡片、已选产物和同图配方的原料识别 |
 | `src/data/lang/` | `assets/lang/*.json` 的读取器 |
 | `ok_templates/` | 内置模板页截取的完整游戏画面和源标注 `coco_annotations.json` |
 | `assets/templates/` | 随应用发布的拆分模板，每个 PNG 保存一个标注区域 |
-| `assets/home_recipes/` | 从更新资源生成的配方表和透明物品原图，随应用发布 |
+| `assets/home/recipes/` | 完整配方表和已适配配方的无损 WebP 图标 |
+| `assets/home/buildings/` | 建筑表、预计算二进制模板和矿场预览图 |
 | `assets/map/` | 每个区域的灰度定位底图 `reference.jpg` 和保存原始坐标系、地图投影与传送点的 `map.json` |
 | `ok-script-toolkit.json` | VS Code 的 ok 开发插件使用的源目录、标签枚举路径与类名 |
 | `assets/lang/` | **OCR 匹配文本**（不是 UI 文案） |
@@ -187,18 +190,31 @@ view = self.open_region_map(101000)  # 保持弗利斯城邦的区域地图打�
 
 ```powershell
 uv run --locked python tools/extract_recipes.py --csv tmp/home_recipes.csv
-uv run --locked python tools/extract_recipes.py --server jp --output tmp/home_recipes_jp
+uv run --locked python tools/extract_recipes.py --server jp --output tmp/home_jp
 uv run --locked python -m unittest discover -s tests -p "test_*recipes.py"
+uv run --locked python -m unittest `
+    tests.test_home_buildings tests.test_home_production_task `
+    tests.test_home_mill_task tests.test_home_hatch_task
 ```
 
-国服默认输出到 `assets/home_recipes/`。日服默认输出到对应版本的缓存目录，保留队列用作
-gettext 原文的中文名称。`--csv` 可选，适合按建筑、原料和产物筛选。
-更新时一起提交 `recipes.json` 和 `icons/` 的改动。工具先在临时目录检查整批图标，
-再替换输出文件，并清理旧表引用但新表不再使用的图标。
+国服默认输出到 `assets/home/`。日服默认输出到对应版本的缓存目录，保留队列用作
+gettext 原文的中文名称。`--output` 指定 `recipes/` 和 `buildings/` 的共同父目录。
+`--csv` 可选，适合按建筑、原料和产物筛选。
+更新时一起提交两个子目录的改动。工具会检查图集尺寸和每一帧的透明通道，
+并重新解码二进制模板和 WebP 图标。整批通过后再替换输出文件，清理旧表引用但新表不再使用的资源。
 
-- `buildings` 按游戏 ID 收录整张 `home_building` 表，包括没有生产配方的建筑。
-  具有生产配置的建筑另存生产组、卡片布局和分类页签。
-- `recipes` 由游戏的 `products` 表生成。
+- `buildings/buildings.json` 按游戏 ID 收录整张 `home_building` 表，包括没有生产配方的建筑。
+  通过 `home_building_group.type` 关联 `home_building_type`，
+  仅为 `homeManageTab` 非零的建筑提取图片。
+  `buildingPixelIcon` 指向静态图。`frameTexture` 通过 `frame_texture` 取得动画图集、列数、行数和有效帧数。
+  两者在内存中合成 `buildings/templates/<摘要>.bin`，建筑表的 `template` 和 `animation_frames`
+  分别记录模板文件名和有效动画帧数。共用外观的建筑只生成一份模板。
+  生产建筑另存生产类型、生产组、卡片布局和分类页签。
+  采集建筑从 `home_building_homecollection` 读取采集方案。若建筑贴图重复，
+  再按 `home_building_collectionplan.products` 的第一项查 `products_collection.dropShow`，
+  将对应物品图标作为 `preview_icon` 导出到 `buildings/icons/`。
+- `recipes/recipes.json` 中的 `recipes` 由游戏的 `products` 表生成。
+  仅将 `RECIPE_IDS` 中的配方图标去重后导出到 `recipes/icons/`。
   同一 `products_multi_quality` 组按最小生产 ID 合并，
   `outputs` 保留每条原始 `product_id`、品质、物品类型、ID、名称和数量。
   无产出的占位行单列在 `skipped_empty_product_rows`。
@@ -229,20 +245,41 @@ gettext 原文的中文名称。`--csv` 可选，适合按建筑、原料和产�
 `display_name`，交给 gettext 翻译。配置和常用方案只写入 `.value`，它是枚举成员名的小写形式。
 不要随意重命名已有成员。家园订单中从游戏实时读取的多语言来源文字仍按原文匹配。
 
-游戏新增建筑时，在 `src/data/home_buildings.py` 补充对应游戏 ID。没有识别模板时省略
-`FeatureList` 参数。生产队列的菜单、参数校验和详情比对共用 `RECIPES_BY_BUILDING`，
-只包含有建筑模板和可识别图标的已适配配方，菜单顺序跟随枚举声明顺序。
-新增队列配方时，在 `src/data/home_recipes.py` 的 `RECIPE_IDS` 中为配方 ID 分配稳定的配置键，
-检查建筑映射、页签、品质控件并补齐界面翻译。`HOME_RECIPES` 按配置键查找已适配的配方。
+游戏新增建筑时，在 `src/data/home_buildings.py` 补充对应游戏 ID 并重新提取资源。
+提取工具把静态图和每个有效动画帧缩放到 62×56，逐像素保存三个 BGR 通道的总和（uint16）
+及稳定性权重（float32），用 zlib 压缩。权重取决于各帧中的不透明程度和颜色变化，火花等动态区域的权重较低。
+模板头按小端序记录版本 `HBT1`、宽高、含静态图的样本数和源素材摘要。
+摘要取版本、帧尺寸及各帧 BGRA 像素的 SHA-256 前 16 字节。改变预处理算法或文件布局时，
+同步更新 `src/image/home_buildings.py` 的 `_VERSION` 并重新提取。
+运行时按模板加载一次，校验文件头、解压长度和数值范围，恢复平均颜色并缓存用于匹配的轮廓和权重。
+
+二进制模板无法还原动画。逐帧回归直接从 `cache/game_cdn/` 读取国服资源包，只在内存中解码。
+测试期间不会下载资源。缺少缓存时，依赖原始帧的用例会跳过，先运行上面的国服提取命令即可补齐。
+实机截图、遮挡物干扰和模板完整性测试始终使用仓库中的资源。
+
+家园的 `Page` 导航只保留家园主页和订单。磨坊、孵化和生产队列共用 `HomeBuildingTask`
+进入建筑管理。从家园主页点击管理按钮，已在列表时直接扫描，停在生产详情时按一次返回。
+详情面板尚未完全消失时，列表页签可能已经出现。等卡片间的纸面露出后再识别和点击。
+列表按列定位，根据可见区域核对局部明暗和颜色，避免奇波和收获图标主导结果。
+普通生产、装备制作和采集的详情页分别有自己的建筑位置。
+生产任务在同一帧核对建筑和队列。工作台与防具台共用贴图，详情页按生产类型区分布局。
+风铜、闪锡、镜铁、空铁矿场也共用贴图，列表只能定位候选格，详情页还要核对采集清单的首项。
+收获图标有时显示副产物，无法据此判断矿种。
+
+生产队列的菜单、参数校验和详情比对共用 `RECIPES_BY_BUILDING`，
+只包含有可识别物品图标的已适配配方，菜单顺序跟随枚举声明顺序。
+新增队列配方时，在 `src/data/home_recipe_ids.py` 的 `RECIPE_IDS` 中为配方 ID 分配稳定的配置键，
+重新提取资源，检查建筑映射、页签、品质控件并补齐界面翻译。`HOME_RECIPES` 按配置键查找已适配的配方。
 历史配置和方案仍在 `product` 字段中保存配方键，只有 `home_production_queue.py` 负责转换。
 执行时通过 `ProductionEntry.recipe` 取得配方。
 物品 ID 和某种品质的生产行 ID 都不能用作配方键。
 
-普通物品原图统一为 252×252 RGBA，保留透明边缘。
+配方和矿场预览图统一为 252×252 RGBA 无损 WebP。提取时启用 `exact=True`，
+并用 OpenCV 与源图逐像素比对，确保全透明像素的 RGB 也不会改变。
 识别时按游戏画面高度统一缩放。
 1080p 下紧凑卡、宽卡和右侧成品图分别为 78、116 和 144 像素。
 两种星律罗盘共用一张图，工作室中还要核对原料才能确认选择。
-物品图不进入 COCO 和 `FeatureList`，建筑、页签等界面控件仍按内置模板流程维护。
+物品图和二进制建筑模板由提取工具维护。建筑管理入口、页签、队列和领取按钮等控件仍按内置模板流程维护。
 `tests/fixtures/home_recipes.json` 只记录原始整屏截图上各卡片的预期中心位置，用于回归测试。
 
 ### 彩色显示地图

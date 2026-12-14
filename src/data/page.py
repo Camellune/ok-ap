@@ -5,9 +5,7 @@ import traceback
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, ClassVar, TypedDict
 
-from src.core.detector.template_detector import TemplateDetector
 from src.data.feature_list import FeatureList
-from src.data.home_buildings import HomeBuilding
 from src.image.frame_processes import make_hsv_isolator
 from src.image.hsv_config import HSVRange
 
@@ -247,12 +245,6 @@ def _click_box(x, y, to_x, to_y):
     return lambda task: task.click(task.box_of_screen(x, y, to_x, to_y))
 
 
-def _find_with_scroll_then_click(feature, box):
-    return lambda task: task.click(
-        task.detect_with_scroll(TemplateDetector(feature, box=task.box_of_screen(*box)), task.box_of_screen(*box))
-    )
-
-
 # 白色掩码会丢掉角色按钮的深色轮廓，4K 下容易漏检。按右上角标注位置匹配完整灰度图标。
 page_main = Page(FeatureList.char_button, check_kwargs={"use_gray_scale": True})
 
@@ -267,36 +259,6 @@ page_main.link(_send_key("esc"), page_menu, back_button=_send_key("esc"))
 # home
 page_home = Page(FeatureList.home_kibo_manage)
 page_menu.link(_click_box(0.2932, 0.8861, 0.3099, 0.9204), page_home, back_button=_send_key("esc"))
-
-# home_building
-page_home_building = Page(FeatureList.home_building_check)
-page_home.link(_click_box(0.1010, 0.6648, 0.1292, 0.6907), page_home_building, back_button=_send_key("esc"))
-
-# home_building_crafting_table
-page_home_building_crafting_table = Page(
-    HomeBuilding.WORKBENCH.template,
-    check_kwargs={"threshold": 0.6},
-    relative_box=(0.1224, 0.3454, 0.2010, 0.4389),
-)
-page_home_building.link(
-    _find_with_scroll_then_click(HomeBuilding.WORKBENCH.template, (0.0880, 0.1213, 0.7995, 0.8694)),
-    page_home_building_crafting_table,
-    back_button=_send_key("esc"),
-)
-
-# home_building_pot
-page_home_building_pot = Page(
-    HomeBuilding.COOKING_POT.template, check_kwargs={"threshold": 0.6}, relative_box=(0.1224, 0.3454, 0.2010, 0.4389)
-)
-page_home_building.link(
-    _find_with_scroll_then_click(HomeBuilding.COOKING_POT.template, (0.0880, 0.1213, 0.7995, 0.8694)),
-    page_home_building_pot,
-    back_button=_send_key("esc"),
-)
-
-# home_restaurant
-page_home_restaurant = Page(FeatureList.home_restaurant_check)
-page_home.link(_click_box(0.7229, 0.8731, 0.7510, 0.9083), page_home_restaurant, back_button=_send_key("esc"))
 
 # page_home_order
 page_home_order = Page(FeatureList.home_order_sell)

@@ -5,20 +5,14 @@ from unittest.mock import Mock, call
 
 import cv2
 import numpy as np
-from ok import Box, TaskDisabledException
+from ok import Box, TaskDisabledException, WaitFailedException
 from ok.feature.FeatureSet import FeatureSet
 from onnxocr.onnx_paddleocr import ONNXPaddleOcr
 
 from src.config import config
 from src.data.feature_list import FeatureList
 from src.data.lang import get_lang_accessor
-from src.data.page import (
-    page_home,
-    page_home_building,
-    page_home_building_crafting_table,
-    page_home_building_pot,
-    page_main,
-)
+from src.data.page import page_home, page_main
 from src.tasks.onetime import home_mill_task as mill
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 from src.tasks.onetime.home_mill_task import HomeMillTask
@@ -84,39 +78,54 @@ class MillScreenTests(unittest.TestCase):
         task._produce = Mock(return_value=0)
         task.run()
         task.scroll_relative.assert_not_called()
-        self.assertEqual(task.wait_click_feature.call_args.args[0], FeatureList.home_building_manage)
+        task.wait_click_feature.assert_not_called()
         tile = task.click_box.call_args.args[0]
-        self.assertEqual(tile.name, FeatureList.home_building_mill)
-        self.assertEqual(tile.center(), (292, 525))
+        self.assertEqual(tile.name, self.task.building.value)
+        self.assertEqual(tile.center(), (303, 514))
         task._produce.assert_called_once()
-        task.send_key.assert_called_once_with("esc", after_sleep=1)
-        self.assertEqual(
-            task.ui_ensure.call_args_list,
-            [
-                call(page_home),
-                call(page_home_building),
-                call(page_home_building),
-                call(page_main),
-            ],
+        self.assertEqual(task.send_key.call_args_list, [call("esc", after_sleep=0)] * 2)
+        task.ui_ensure.assert_called_once_with(page_main)
+
+    def test_opens_management_from_home_by_its_button(self):
+        task = self.task
+        home = cv2.imread(str(ROOT / "ok_templates/screenshot_20261127_220754.png"))
+        task.next_frame = Mock(return_value=home)
+        task.ui_ensure = Mock(return_value=True)
+        task.wait_click_feature = Mock(return_value=True)
+        task._return_to_building_list()
+        task.ui_ensure.assert_called_once_with(page_home)
+        task.wait_click_feature.assert_called_once_with(
+            FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=0
         )
+        task.send_key.assert_not_called()
+
+    def test_missing_grid_after_exit_does_not_repeat_escape_or_start_navigation(self):
+        task = self.task
+        task.loop = Mock(return_value=[None, np.zeros((1080, 1920, 3), np.uint8)])
+        task.ui_ensure = Mock()
+        with self.assertRaises(WaitFailedException):
+            task._close_building()
+        task.send_key.assert_called_once_with("esc", after_sleep=0)
+        task.ui_ensure.assert_not_called()
 
     def test_scrolled_grid_icon_cannot_be_mistaken_for_open_mill(self):
         grid = cv2.imread(str(ROOT / "ok_templates/home_buildings_idle.png"))
         assert grid is not None
         # 模拟第一列图标滚进详情判定区，右侧建筑管理标识仍在。
         grid[:, :1500] = np.roll(grid[:, :1500], -105, axis=0)
-        self.assertTrue(self.task._ui_page_appear_in_frame(page_home_building, grid))
+        self.assertTrue(self.task._building_list_visible(grid))
         self.assertFalse(self.task._in_mill(grid))
         grid[:, 1500:] = 0
         self.task.executor.frame = grid
-        self.assertTrue(self.task._in_mill(grid))
+        # A missing grid marker alone is insufficient without a real queue.
+        self.assertFalse(self.task._in_mill(grid))
         self.assertFalse(self.task._in_mill(None))
 
     def test_open_waits_for_book_animation_before_allowing_another_click(self):
         frame = fixture("home_mill/ja_mill.jpg", 176, 144)
         task = self.task
         task.executor.frame = cv2.imread(str(ROOT / "ok_templates/home_buildings_idle.png"))
-        frames = iter([np.zeros_like(frame), frame])
+        frames = iter([np.zeros_like(frame), frame, task.executor.frame])
 
         def next_frame():
             task.executor.frame = next(frames)
@@ -130,16 +139,13 @@ class MillScreenTests(unittest.TestCase):
         task.ui_ensure = Mock()
         station = Box(270, 410, 60, 60)
         task._visit_building(station)
-        task.click_box.assert_called_once_with(station, after_sleep=1)
+        task.click_box.assert_called_once_with(station, after_sleep=0)
         task.process_building.assert_called_once_with()
 
-    def test_other_building_pages_still_match_and_are_not_the_mill(self):
-        for name, page in (
-            ("20260920_201332", page_home_building_pot),
-            ("20261127_222930", page_home_building_crafting_table),
-        ):
+    def test_other_production_books_are_not_the_mill(self):
+        for name in ("20260920_201332", "20261127_222930"):
             frame = cv2.imread(str(ROOT / f"ok_templates/screenshot_{name}.png"))
-            self.assertTrue(self.task._ui_page_appear_in_frame(page, frame))
+            self.assertIsNotNone(frame)
             self.assertFalse(self.task._in_mill(frame))
 
     def test_queue_edge_distinguishes_building_details_from_overlays(self):
@@ -155,8 +161,7 @@ class MillScreenTests(unittest.TestCase):
                 assert frame is not None
                 task.executor.method.height, task.executor.method.width = frame.shape[:2]
                 task.executor.frame = frame
-                task.wait_until = Mock(side_effect=lambda condition, **kw: self.assertEqual(bool(condition()), visible))
-                task.wait_building_open()
+                self.assertEqual(task._production_queue_visible(frame), visible)
 
     def test_mill_cleanup_does_not_leave_mail(self):
         task = self.task
@@ -309,7 +314,7 @@ class MillProductionTests(unittest.TestCase):
         task._wait_click_claim.assert_called_once()
         first, second = task._wait_idle_count.call_args_list
         self.assertEqual(first, call())
-        self.assertEqual(second.kwargs, {"settle_time": 1, "raise_on_timeout": False})
+        self.assertEqual(second.kwargs, {"settle_time": 0.15, "raise_on_timeout": False})
         accept_idle = second.args[0]
         self.assertFalse(accept_idle(0))
         self.assertFalse(accept_idle(1))
@@ -327,7 +332,7 @@ class MillProductionTests(unittest.TestCase):
         task._wait_click_claim = Mock(return_value=True)
         self.assertEqual(task._collect(), 3)
         self.assertEqual(task._wait_click_claim.call_count, 2)
-        self.assertEqual(task._wait_idle_count.call_args.kwargs, {"settle_time": 1, "raise_on_timeout": False})
+        self.assertEqual(task._wait_idle_count.call_args.kwargs, {"settle_time": 0.15, "raise_on_timeout": False})
 
     def test_material_counts_and_unreadable_stock(self):
         self.assertEqual(mill._amounts("１２，３４５ ／ １，０００"), (12345, 1000))
@@ -450,6 +455,8 @@ class MillProductionTests(unittest.TestCase):
         task.config["先执行家园每日收菜"] = False
         task._in_mill.return_value = False
         task.ui_ensure = Mock()
+        task._building_list_frame = Mock()
+        task._building_list_visible = Mock(return_value=True)
         task.wait_click_feature = Mock()
         task._find_row_buildings = Mock(return_value={})
         task._scroll_to_next_row_at_end = Mock(return_value=True)
@@ -470,6 +477,9 @@ class MillProductionTests(unittest.TestCase):
     def test_interrupted_picker_closes_before_daily_claim_and_navigation(self):
         task = self.task
         task._in_picker.side_effect = [True, False]
+        task._building_list_frame = Mock()
+        task._building_list_visible = Mock(return_value=False)
+        task._production_queue_visible = Mock(return_value=False)
         task.ui_ensure = Mock(return_value=True)
         task.get_task_by_class = Mock()
         task.wait_click_feature = Mock()
@@ -487,13 +497,11 @@ class MillProductionTests(unittest.TestCase):
             events.mock_calls,
             [
                 call.click(*mill._PICKER_CLOSE),
-                call.send_key("esc", after_sleep=1),
-                call.navigate(page_home_building),
+                call.send_key("esc", after_sleep=0),
                 call.claim(),
                 call.navigate(page_home),
-                call.navigate(page_home_building),
-                call.send_key("esc", after_sleep=1),
-                call.navigate(page_home_building),
+                call.send_key("esc", after_sleep=0),
+                call.send_key("esc", after_sleep=0),
                 call.navigate(page_main),
             ],
         )

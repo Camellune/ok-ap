@@ -109,13 +109,6 @@ class ExampleModule(_LangModuleBaseT):
     """取消"""
 
 
-class HomeModule(_LangModuleBaseT):
-    """home — OCR 语言节点（值取自 zh_CN）"""
-
-    little_bobo: re.Pattern[str]
-    """小份波波饼$"""
-
-
 class HomeMillModule(_LangModuleBaseT):
     """home_mill — OCR 语言节点（值取自 zh_CN）"""
 
@@ -415,7 +408,6 @@ class _LangAccessorTyped:
     cloud_route: CloudRouteModule
     commission: CommissionModule
     example: ExampleModule
-    home: HomeModule
     home_mill: HomeMillModule
     home_order: HomeOrderModule
     home_production: HomeProductionModule

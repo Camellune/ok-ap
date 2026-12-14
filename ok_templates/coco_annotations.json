@@ -139,32 +139,8 @@
       "height": 1080
     },
     {
-      "id": 25,
-      "file_name": "screenshot_20260920_123121.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
-      "id": 26,
-      "file_name": "screenshot_20260920_123132.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
-      "id": 27,
-      "file_name": "screenshot_20260920_131041.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
       "id": 28,
       "file_name": "screenshot_20260920_180007.png",
-      "width": 1920,
-      "height": 1080
-    },
-    {
-      "id": 29,
-      "file_name": "screenshot_20260920_190350.png",
       "width": 1920,
       "height": 1080
     },
@@ -607,19 +583,6 @@
       "iscrowd": 0
     },
     {
-      "id": 5,
-      "image_id": 2,
-      "category_id": 22,
-      "bbox": [
-        247,
-        387,
-        115,
-        84
-      ],
-      "area": 9660,
-      "iscrowd": 0
-    },
-    {
       "id": 6,
       "image_id": 12,
       "category_id": 5,
@@ -828,19 +791,6 @@
       "iscrowd": 0
     },
     {
-      "id": 22,
-      "image_id": 2,
-      "category_id": 31,
-      "bbox": [
-        1283,
-        410,
-        109,
-        67
-      ],
-      "area": 7303,
-      "iscrowd": 0
-    },
-    {
       "id": 23,
       "image_id": 28,
       "category_id": 20,
@@ -890,19 +840,6 @@
         15
       ],
       "area": 240,
-      "iscrowd": 0
-    },
-    {
-      "id": 29,
-      "image_id": 30,
-      "category_id": 24,
-      "bbox": [
-        1107,
-        289,
-        42,
-        26
-      ],
-      "area": 1092,
       "iscrowd": 0
     },
     {
@@ -1166,19 +1103,6 @@
       "iscrowd": 0
     },
     {
-      "id": 86,
-      "image_id": 26,
-      "category_id": 17,
-      "bbox": [
-        936,
-        194,
-        46,
-        32
-      ],
-      "area": 1472,
-      "iscrowd": 0
-    },
-    {
       "id": 87,
       "image_id": 31,
       "category_id": 25,
@@ -1426,175 +1350,6 @@
       "iscrowd": 0
     },
     {
-      "id": 110,
-      "image_id": 78,
-      "category_id": 75,
-      "bbox": [
-        945,
-        191,
-        102,
-        67
-      ],
-      "area": 6834,
-      "iscrowd": 0
-    },
-    {
-      "id": 111,
-      "image_id": 78,
-      "category_id": 76,
-      "bbox": [
-        1281,
-        181,
-        118,
-        81
-      ],
-      "area": 9558,
-      "iscrowd": 0
-    },
-    {
-      "id": 112,
-      "image_id": 78,
-      "category_id": 77,
-      "bbox": [
-        249,
-        484,
-        87,
-        82
-      ],
-      "area": 7134,
-      "iscrowd": 0
-    },
-    {
-      "id": 113,
-      "image_id": 78,
-      "category_id": 78,
-      "bbox": [
-        590,
-        455,
-        126,
-        113
-      ],
-      "area": 14238,
-      "iscrowd": 0
-    },
-    {
-      "id": 115,
-      "image_id": 78,
-      "category_id": 80,
-      "bbox": [
-        1296,
-        458,
-        113,
-        108
-      ],
-      "area": 12204,
-      "iscrowd": 0
-    },
-    {
-      "id": 116,
-      "image_id": 78,
-      "category_id": 81,
-      "bbox": [
-        253,
-        790,
-        111,
-        88
-      ],
-      "area": 9768,
-      "iscrowd": 0
-    },
-    {
-      "id": 117,
-      "image_id": 78,
-      "category_id": 82,
-      "bbox": [
-        606,
-        762,
-        107,
-        115
-      ],
-      "area": 12305,
-      "iscrowd": 0
-    },
-    {
-      "id": 118,
-      "image_id": 78,
-      "category_id": 83,
-      "bbox": [
-        939,
-        760,
-        121,
-        116
-      ],
-      "area": 14036,
-      "iscrowd": 0
-    },
-    {
-      "id": 119,
-      "image_id": 78,
-      "category_id": 84,
-      "bbox": [
-        1282,
-        787,
-        120,
-        88
-      ],
-      "area": 10560,
-      "iscrowd": 0
-    },
-    {
-      "id": 120,
-      "image_id": 64,
-      "category_id": 21,
-      "bbox": [
-        260,
-        596,
-        84,
-        73
-      ],
-      "area": 6132,
-      "iscrowd": 0
-    },
-    {
-      "id": 121,
-      "image_id": 64,
-      "category_id": 18,
-      "bbox": [
-        238,
-        295,
-        112,
-        67
-      ],
-      "area": 7504,
-      "iscrowd": 0
-    },
-    {
-      "id": 122,
-      "image_id": 79,
-      "category_id": 70,
-      "bbox": [
-        1284.0,
-        847.0,
-        105.0,
-        103.0
-      ],
-      "area": 10815.0,
-      "iscrowd": 0
-    },
-    {
-      "id": 123,
-      "image_id": 78,
-      "category_id": 85,
-      "bbox": [
-        935,
-        457,
-        130,
-        109
-      ],
-      "area": 14170,
-      "iscrowd": 0
-    },
-    {
       "id": 124,
       "image_id": 80,
       "category_id": 86,
@@ -1816,19 +1571,6 @@
       "iscrowd": 0
     },
     {
-      "id": 154,
-      "image_id": 64,
-      "category_id": 19,
-      "bbox": [
-        598,
-        574,
-        99,
-        94
-      ],
-      "area": 9306,
-      "iscrowd": 0
-    },
-    {
       "id": 164,
       "image_id": 75,
       "category_id": 112,
@@ -1957,43 +1699,13 @@
       "supercategory": ""
     },
     {
-      "id": 17,
-      "name": "home_restaurant_check",
-      "supercategory": ""
-    },
-    {
-      "id": 18,
-      "name": "home_building_crafting_table",
-      "supercategory": ""
-    },
-    {
-      "id": 19,
-      "name": "home_building_furnace",
-      "supercategory": ""
-    },
-    {
       "id": 20,
       "name": "home_claim_cross",
       "supercategory": ""
     },
     {
-      "id": 21,
-      "name": "home_building_pot",
-      "supercategory": ""
-    },
-    {
-      "id": 22,
-      "name": "home_building_tanning_table",
-      "supercategory": ""
-    },
-    {
       "id": 23,
       "name": "pot_category_all_activated",
-      "supercategory": ""
-    },
-    {
-      "id": 24,
-      "name": "food_little_bobo",
       "supercategory": ""
     },
     {
@@ -2024,11 +1736,6 @@
     {
       "id": 30,
       "name": "commission_daily_equipment_check",
-      "supercategory": ""
-    },
-    {
-      "id": 31,
-      "name": "home_building_spinning_wheel",
       "supercategory": ""
     },
     {
@@ -2207,11 +1914,6 @@
       "supercategory": "features"
     },
     {
-      "id": 70,
-      "name": "home_hatch_station",
-      "supercategory": "features"
-    },
-    {
       "id": 71,
       "name": "home_hatch_collect",
       "supercategory": "features"
@@ -2225,56 +1927,6 @@
       "id": 73,
       "name": "small_month_card",
       "supercategory": ""
-    },
-    {
-      "id": 75,
-      "name": "home_building_resonance",
-      "supercategory": "features"
-    },
-    {
-      "id": 76,
-      "name": "home_building_elemental_kiln",
-      "supercategory": "features"
-    },
-    {
-      "id": 77,
-      "name": "home_building_mill",
-      "supercategory": "features"
-    },
-    {
-      "id": 78,
-      "name": "home_building_forge",
-      "supercategory": "features"
-    },
-    {
-      "id": 80,
-      "name": "home_building_tannery",
-      "supercategory": "features"
-    },
-    {
-      "id": 81,
-      "name": "home_building_weavery",
-      "supercategory": "features"
-    },
-    {
-      "id": 82,
-      "name": "home_building_smeltery",
-      "supercategory": "features"
-    },
-    {
-      "id": 83,
-      "name": "home_building_kitchen",
-      "supercategory": "features"
-    },
-    {
-      "id": 84,
-      "name": "home_building_alchemy",
-      "supercategory": "features"
-    },
-    {
-      "id": 85,
-      "name": "home_building_workshop",
-      "supercategory": "features"
     },
     {
       "id": 86,

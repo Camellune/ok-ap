@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QSpinBox
 
 from src.config import config
 from src.data.feature_list import FeatureList
-from src.data.home_buildings import RECIPE_DIR, HomeBuilding
+from src.data.home_buildings import BUILDING_DIR, HomeBuilding
 from src.data.home_production_queue import (
     MAX_REQUESTED_QUANTITY,
     QUEUE_KEY,
@@ -27,9 +27,9 @@ from src.data.home_production_queue import (
     production_row_building,
     production_selection,
 )
-from src.data.home_recipes import HOME_RECIPES, RECIPES_BY_BUILDING
+from src.data.home_recipes import HOME_RECIPES, RECIPE_DIR, RECIPES_BY_BUILDING
 from src.data.lang import get_lang_accessor
-from src.data.page import PageNotFoundError, page_home_building
+from src.data.page import PageNotFoundError
 from src.gui import production_queue_editor
 from src.patches import cascade_dropdown_patch
 from src.tasks.home_orders.interface import OrderReadError
@@ -97,7 +97,8 @@ class ProductionQueueTests(unittest.TestCase):
         for key in RECIPES_BY_BUILDING:
             worker = self.building(key)
             self.assertIs(worker.building, key)
-            self.assertIs(worker.building.template, key.feature)
+            assert key.template is not None
+            self.assertTrue((BUILDING_DIR / "templates" / key.template.name).is_file())
         for recipe in HOME_RECIPES.values():
             assert recipe.icon is not None
             self.assertTrue((RECIPE_DIR / "icons" / recipe.icon).is_file())
@@ -621,23 +622,22 @@ class ProductionQueueTests(unittest.TestCase):
             [call(None, (0.730, 0.747, 0.797, 0.789)), call(None, (0.730, 0.735, 0.798, 0.789))],
         )
 
-    def test_busy_building_icons_are_matched_once_per_visible_cell(self):
-        frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
-        for kind, feature in (
-            (HomeBuilding.COOKING_POT, FeatureList.home_building_pot),
-            (HomeBuilding.COOKING_SHOP, FeatureList.home_building_kitchen),
-        ):
+    def test_grid_uses_first_valid_frame_even_when_target_is_absent(self):
+        grid = cv2.imread("ok_templates/home_buildings_idle.png")
+        book = cv2.imread("ok_templates/home_recipes_workbench_default_0.png")
+        assert grid is not None and book is not None
+        # The tab is already visible while the recipe book still covers the middle columns.
+        closing = grid.copy()
+        closing[:, 490:1490] = book[:, 490:1490]
+        for kind, expected in ((HomeBuilding.COOKING_POT, {(0, 1)}), (HomeBuilding.FURNACE, set())):
             with self.subTest(building=kind):
                 task = self.building(kind)
-                first = Box(270, 259, 54, 53)
-                second = Box(270, 592, 54, 53)
-                area = Box(154, 216, 1382, 626)
-                task.box_of_screen = Mock(return_value=area)
-                task.loop = Mock(return_value=[frame, frame])
-                task.find_feature = Mock(side_effect=[[first, second], [first, second]])
+                task.find_one = Mock(side_effect=[None, True, True])
+                frames = iter([None, np.zeros_like(grid), closing, grid, "unused"])
+                task.loop = Mock(return_value=frames)
                 task._words = Mock(side_effect=AssertionError("A visible icon needs no building name"))
-                self.assertEqual(task._find_row_buildings(), {(0, 0): first, (1, 0): second})
-                task.find_feature.assert_called_with(feature, box=area, frame=frame, threshold=0.8)
+                self.assertEqual(set(task._find_row_buildings()), expected)
+                self.assertEqual(next(frames), "unused")
 
     def test_unchanged_queue_cannot_confirm_a_new_batch(self):
         task = self.building(HomeBuilding.WORKSHOP)
@@ -697,7 +697,7 @@ class ProductionQueueTests(unittest.TestCase):
         task.wait_click_feature.assert_called_once_with(
             FeatureList.home_hatch_collect,
             box=task.box_of_screen.return_value,
-            time_out=2,
+            time_out=0.25,
             raise_if_not_found=False,
             after_sleep=0,
         )
@@ -717,7 +717,7 @@ class ProductionQueueTests(unittest.TestCase):
         task.wait_click_feature.assert_called_once_with(
             FeatureList.home_hatch_collect,
             box=task.box_of_screen.return_value,
-            time_out=2,
+            time_out=0.25,
             raise_if_not_found=False,
             after_sleep=0,
         )
@@ -745,7 +745,7 @@ class ProductionQueueTests(unittest.TestCase):
         task.process_building = Mock(side_effect=schedule)
         task.produce(entry)
         self.assertFalse(entry.needs_batch)
-        self.assertEqual(task.click_box.call_args_list, [call(first), call(refreshed)])
+        self.assertEqual(task.click_box.call_args_list, [call(first, after_sleep=0), call(refreshed, after_sleep=0)])
         self.assertEqual(task.wait_building_open.call_count, 2)
         self.assertEqual(task._find_row_buildings.call_count, 2)
         task._scroll_building_list.assert_not_called()
@@ -778,7 +778,7 @@ class ProductionQueueTests(unittest.TestCase):
                 call.tiles(),
                 call.scroll(down=True),
                 call.tiles(),
-                call.open(target),
+                call.open(target, after_sleep=0),
             ],
         )
 
@@ -930,11 +930,10 @@ class ProductionQueueTests(unittest.TestCase):
 
     def test_opening_management_failure_does_not_scroll_or_click(self):
         task = self.building(HomeBuilding.WORKSHOP)
-        task.next_frame = Mock(return_value=object())
+        task.next_frame = Mock(return_value=np.zeros((1080, 1920, 3), np.uint8))
         task._on_building = Mock(return_value=False)
-        task._ui_page_appear_in_frame = Mock(return_value=False)
+        task._building_list_visible = Mock(return_value=False)
         task._production_queue_visible = Mock(return_value=False)
-        task._matches_building_detail = Mock(return_value=False)
         task._scroll_building_list = Mock()
         task.click_box = Mock()
         for ui_ensure in (Mock(return_value=False), Mock(side_effect=PageNotFoundError("Unknown page"))):
@@ -1123,7 +1122,7 @@ class ProductionScreenTest(unittest.TestCase):
 
     def test_templates_find_building_cells(self):
         for kind, filename, cell in (
-            (HomeBuilding.WORKSHOP, "home_buildings_idle.png", (0, 2)),
+            (HomeBuilding.WORKSHOP, "home_buildings_idle.png", (1, 2)),
             (HomeBuilding.FURNACE, "screenshot_20261127_221128.png", (1, 1)),
             (HomeBuilding.TANNING_TABLE, "screenshot_20261213_010652.png", (0, 0)),
             (HomeBuilding.SPINNING_WHEEL, "screenshot_20261213_010652.png", (0, 3)),
@@ -1142,30 +1141,31 @@ class ProductionScreenTest(unittest.TestCase):
     def test_occupied_smeltery_needs_a_queue_and_no_conflicting_building(self):
         task = self.building(HomeBuilding.SMELTERY)
         frame = order_fixtures.fixture_frame("assigned_smeltery.png", 152, 312)
-        self.assertFalse(task._matches_building_detail(frame, task.building.template))
         self.assertTrue(task._on_building(frame))
         self.assertFalse(self.building(HomeBuilding.FURNACE)._on_building(frame))
         with patch.object(task, "_production_queue_visible", return_value=False):
             self.assertFalse(task._on_building(frame))
-        with patch.object(task, "_matches_building_detail", side_effect=[False, True, True]):
-            self.assertFalse(task._on_building(frame))
+        for other in RECIPES_BY_BUILDING:
+            if other != task.building:
+                self.assertFalse(self.building(other)._on_building(frame), other)
 
     def test_returns_from_another_building_before_the_start_button_appears(self):
         task = self.building(HomeBuilding.WORKSHOP)
         frame = order_fixtures.fixture_frame("ja_furnace.jpg", 60, 149)
         # The title and icon can appear before the dark start button is drawn.
         frame[900:930, 1300:1600] = 230
-        task._next_production_frame = Mock(return_value=frame)
+        task.next_frame = Mock(return_value=frame)
+        task.loop = Mock(return_value=[None, cv2.imread("ok_templates/home_buildings_idle.png")])
         task.send_key = Mock()
         task.ui_ensure = Mock(return_value=True)
 
         self.assertTrue(self.building(HomeBuilding.FURNACE)._on_building(frame))
         self.assertFalse(task._on_building(frame))
         task._return_to_building_list()
-        task.send_key.assert_called_once_with("esc", after_sleep=0.6)
-        task.ui_ensure.assert_called_once_with(page_home_building)
+        task.send_key.assert_called_once_with("esc", after_sleep=0)
+        task.ui_ensure.assert_not_called()
 
-        task._next_production_frame.return_value = cv2.imread("ok_templates/home_buildings_idle.png")
+        task.next_frame.return_value = cv2.imread("ok_templates/home_buildings_idle.png")
         task.send_key.reset_mock()
         task.ui_ensure.reset_mock()
         task._return_to_building_list()
@@ -1175,16 +1175,16 @@ class ProductionScreenTest(unittest.TestCase):
     def test_returns_from_detail_with_only_the_shared_queue_template(self):
         task = self.building(HomeBuilding.WORKSHOP)
         frame = order_fixtures.fixture_frame("ja_furnace.jpg", 60, 149)
-        task._next_production_frame = Mock(return_value=frame)
-        task._matches_building_detail = Mock(return_value=False)
+        task.next_frame = Mock(return_value=frame)
+        task.loop = Mock(return_value=[None, cv2.imread("ok_templates/home_buildings_idle.png")])
         task.send_key = Mock()
         task.ui_ensure = Mock(return_value=True)
 
         self.assertTrue(task._production_queue_visible(frame))
         task._return_to_building_list()
 
-        task.send_key.assert_called_once_with("esc", after_sleep=0.6)
-        task.ui_ensure.assert_called_once_with(page_home_building)
+        task.send_key.assert_called_once_with("esc", after_sleep=0)
+        task.ui_ensure.assert_not_called()
 
     def test_furnace_recipes_use_the_first_card_row_without_a_tab(self):
         task = self.building(HomeBuilding.FURNACE)

@@ -4,10 +4,8 @@ from ok import TaskDisabledException
 
 from src.core.account_override_mixin import AccountOverrideMixin
 from src.core.base_game_task import BaseGameTask
-from src.core.detector.ocr_detector import OcrDetector
-from src.core.detector.template_detector import TemplateDetector
 from src.data.feature_list import FeatureList
-from src.data.page import page_home, page_home_building_pot, page_home_restaurant, page_main
+from src.data.page import page_home, page_main
 from src.icons import Icons
 from src.image.frame_processes import local_contrast_map
 from src.tasks.daily.daily_feature import DailyFeature
@@ -95,7 +93,11 @@ class HomeDailyTask(BaseGameTask):
     _CLAIM_RESULT_TIMEOUT = 5.0
 
     def claim(self):
-        if not self._find_levelup_popup(self.next_frame()):
+        frame = self.next_frame()
+        if not self._find_levelup_popup(frame):
+            # 磨坊中断恢复后可能还停在建筑管理列表。
+            if frame is not None and self.find_one(FeatureList.home_building_check, frame=frame):
+                self.send_key("esc", after_sleep=0)
             self.ui_ensure(page_home)
 
         attempted = set()
@@ -139,53 +141,6 @@ class HomeDailyTask(BaseGameTask):
             self.sleep(0.1)
             home_since = None
 
-    def make_food(self):
-        self.ui_ensure(page_home_building_pot)
-        self.wait_action_result(
-            action=lambda: self.click(self.box_of_screen(0.3797, 0.1565, 0.3906, 0.1731)),
-            expect=TemplateDetector(FeatureList.pot_category_all_activated),
-            max_attempts=3,
-        )
-        food_hit = self.detect_with_scroll(
-            TemplateDetector(
-                FeatureList.food_little_bobo,
-                box=self.box_of_screen(0.2865, 0.2176, 0.6188, 0.8667),
-            ),
-            self.box_of_screen(0.2865, 0.2176, 0.6188, 0.8667),
-        )
-        if not self.wait_action_result(
-            action=lambda: self.click(food_hit),
-            expect=OcrDetector(
-                match=self.lang.home.little_bobo, box=self.box_of_screen(0.6797, 0.1852, 0.7786, 0.2241)
-            ),
-            max_attempts=3,
-        ):
-            self.log_warning("Failed to make food.")
-            return
-
-        self.click(self.box_of_screen(0.8792, 0.7639, 0.8896, 0.7806))
-        self.sleep(0.1)
-        self.click(self.box_of_screen(0.7849, 0.8167, 0.8380, 0.8519))
-
-    def feed(self):
-        self.ui_ensure(page_home_restaurant)
-        for frame in self.loop(10):
-            boxes = self.ocr(box=self.box_of_screen(0.4557, 0.2389, 0.5427, 0.2611), frame=frame)
-            if not boxes or not (result := boxes[0].name):
-                continue
-            if result.count("/") != 1:
-                continue
-
-            result = result.split("/")
-            current = int(result[0].strip())
-            total = int(result[1].strip())
-
-            if total - current < 100:
-                return
-
-            self.click(self.box_of_screen(0.8375, 0.8667, 0.8630, 0.9157))
-            self.sleep(0.2)
-
     def run_home_daily(self):
         """家园每日完整流程，独立运行与被日常执行共用。"""
         # 收菜
@@ -194,12 +149,6 @@ class HomeDailyTask(BaseGameTask):
         # 收取孵化完成的奇波
         if DailyFeature(self, HomeHatchTask, switch_key="自动孵化").run() is False:
             raise RuntimeError("未找到自动孵化任务")
-
-        # 做饭
-        # self.make_food()
-
-        # 喂饭
-        # self.feed()
 
         # 子任务不会执行独立启动时的归位检查，按 H 进家园前必须先回到主界面。
         if not self.ui_ensure(page_main):

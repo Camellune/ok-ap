@@ -6,18 +6,18 @@ import cv2
 import numpy as np
 from ok.feature.Box import Box
 
-from src.data.home_buildings import RECIPE_DIR, HomeBuilding
-from src.data.home_recipes import RECIPES_BY_BUILDING, HomeRecipe
+from src.data.home_buildings import BUILDING_DIR, HomeBuilding
+from src.data.home_recipes import RECIPE_DIR, RECIPES_BY_BUILDING, HomeRecipe
 
 # All dimensions refer to a 1080p game frame, including the transparent margin of the texture.
 RECIPE_GRID = (0.245, 0.155, 0.627, 0.861)
 _DETAIL = (1573, 311, 144)
 _INGREDIENTS = ((1298, 361, 66), (1349, 466, 66))
+_RECIPE_ICONS = RECIPE_DIR / "icons"
 
 
 @lru_cache(maxsize=128)
-def _texture(name):
-    path = RECIPE_DIR / "icons" / name
+def _texture(path):
     image = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
     if image is None or image.ndim != 3 or image.shape[2] != 4:
         raise ValueError(f"Invalid recipe texture: {path}")
@@ -25,14 +25,14 @@ def _texture(name):
 
 
 @lru_cache(maxsize=384)
-def _template(name, side, *, gray=False, ignore_center=False):
-    icon = cv2.resize(_texture(name), (side, side), interpolation=cv2.INTER_AREA)
+def _template(path, side, *, gray=False, ignore_center=False):
+    icon = cv2.resize(_texture(path), (side, side), interpolation=cv2.INTER_AREA)
     mask = (icon[:, :, 3] > 230).astype(np.uint8)
     if ignore_center:
         # A padlock obscures the center of locked resonance cards.
         cv2.circle(mask, (side // 2, side // 2), round(side * 0.21), 0, -1)
     if not mask.any():
-        raise ValueError(f"Empty opaque region in recipe texture: {name}")
+        raise ValueError(f"Empty opaque region in recipe texture: {path}")
     return (cv2.cvtColor(icon, cv2.COLOR_BGRA2GRAY) if gray else icon[:, :, :3].copy()), mask
 
 
@@ -59,9 +59,9 @@ def _card_scores(gray, icon, side, *, ignore_center):
 
 
 def find_recipe_cards(frame, recipe: HomeRecipe, building: HomeBuilding):
-    icon = recipe.icon
-    if not icon or building not in recipe.buildings:
+    if not recipe.icon or building not in recipe.buildings:
         return []
+    icon = _RECIPE_ICONS / recipe.icon
     compact = building.compact_cards
     height, width = frame.shape[:2]
     left, top, right, bottom = RECIPE_GRID
@@ -102,13 +102,18 @@ def _detail_area(frame, placement):
     return cv2.resize(region, (side, side), interpolation=cv2.INTER_AREA)
 
 
-def _score(area, name):
-    texture, mask = _template(name, area.shape[0] - 8)
+def _score(area, path):
+    texture, mask = _template(path, area.shape[0] - 8)
     scores = cv2.matchTemplate(area, texture, cv2.TM_CCOEFF_NORMED, mask=mask)
     # Masked normalization can produce NaN or infinity in flat areas.
     scores[~np.isfinite(scores) | (scores > 1.001)] = 0
     _, score, _, (x, y) = cv2.minMaxLoc(scores)
     return score - _color_error(area, texture, mask, x, y)
+
+
+def matches_collection_preview(frame, icon: str) -> bool:
+    """The first item in the collection preview is fixed, unlike the harvest bubble."""
+    return _score(_detail_area(frame, (350, 595, 80)), BUILDING_DIR / "icons" / icon) >= 0.70
 
 
 def _distinguish_ingredients(frame, expected: HomeRecipe, other: HomeRecipe):
@@ -119,8 +124,8 @@ def _distinguish_ingredients(frame, expected: HomeRecipe, other: HomeRecipe):
         if not name or not rival or name == rival:
             continue
         area = _detail_area(frame, placement)
-        score = _score(area, name)
-        if score < 0.70 or score < _score(area, rival) + 0.03:
+        score = _score(area, _RECIPE_ICONS / name)
+        if score < 0.70 or score < _score(area, _RECIPE_ICONS / rival) + 0.03:
             return False
         checked = True
     return checked
@@ -131,7 +136,7 @@ def matches_recipe_detail(frame, expected: HomeRecipe, building: HomeBuilding) -
     if not expected.icon or expected not in choices:
         return False
     detail = _detail_area(frame, _DETAIL)
-    score = _score(detail, expected.icon)
+    score = _score(detail, _RECIPE_ICONS / expected.icon)
     if score < 0.70:
         return False
     for other in choices:
@@ -140,6 +145,6 @@ def matches_recipe_detail(frame, expected: HomeRecipe, building: HomeBuilding) -
         if other.icon == expected.icon:
             if not _distinguish_ingredients(frame, expected, other):
                 return False
-        elif _score(detail, other.icon) >= score - 0.03:
+        elif other.icon and _score(detail, _RECIPE_ICONS / other.icon) >= score - 0.03:
             return False
     return True
