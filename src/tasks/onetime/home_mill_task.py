@@ -99,9 +99,6 @@ class HomeMillTask(HomeBuildingTask):
     MAX_BUILDINGS = 1
     building_feature = FeatureList.home_building_mill
 
-    IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
-    QUEUE_CAPACITY = 4
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = "磨坊生产"
@@ -271,27 +268,6 @@ class HomeMillTask(HomeBuildingTask):
             ):
                 return
             self.sleep(3)
-
-    def _count_idle_slots(self, frame) -> int | None:
-        """统计生产队列中的空位图标。
-
-        Args:
-            frame: 当前磨坊画面。没有可用画面时传 None。
-
-        Returns:
-            命中的空位数，范围为 0 到 QUEUE_CAPACITY（含）。
-            没有可用画面时返回 None。
-        """
-        if frame is None:
-            return None
-        return len(
-            self.find_feature(
-                FeatureList.home_production_idle,
-                box=self.box_of_screen(*self.IDLE_SLOT_BOX),
-                frame=frame,
-                limit=self.QUEUE_CAPACITY,
-            )
-        )
 
     def _wait_idle_count(self, accept_idle=None, settle_time: float = 0, raise_on_timeout: bool = True) -> int | None:
         """等待可用的空位计数，可要求结果持续符合条件。"""

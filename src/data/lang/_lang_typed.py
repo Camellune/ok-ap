@@ -172,6 +172,16 @@ class HomeOrderModule(_LangModuleBaseT):
     """(?i)^(?:空闲中?)$"""
 
 
+class HomeProductionModule(_LangModuleBaseT):
+    """home_production — OCR 语言节点（值取自 zh_CN）"""
+
+    prefer_low_quality: re.Pattern[str]
+    """(?:优先低品质食材|优先低星(?:级)?食材)"""
+
+    prefer_high_quality: re.Pattern[str]
+    """(?:优先高品质食材|优先高星(?:级)?食材)"""
+
+
 class LoginModule(_LangModuleBaseT):
     """login — OCR 语言节点（值取自 zh_CN）"""
 
@@ -408,6 +418,7 @@ class _LangAccessorTyped:
     home: HomeModule
     home_mill: HomeMillModule
     home_order: HomeOrderModule
+    home_production: HomeProductionModule
     login: LoginModule
     map_names: MapNamesModule
     map_ui: MapUiModule

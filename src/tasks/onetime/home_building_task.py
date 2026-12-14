@@ -2,6 +2,7 @@
 
 from typing import Final
 
+from cv2.typing import MatLike
 from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
@@ -31,6 +32,8 @@ class HomeBuildingTask(BaseGameTask):
     ROW_BOUNDARIES: Final = (0.20, 0.78)
     COLUMN_BOUNDARIES: Final = (0.08, 0.80)
     MAX_SCROLLS: Final = 5
+    IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
+    QUEUE_CAPACITY = 4
     MAX_BUILDINGS: int
     building_feature: FeatureList
 
@@ -58,6 +61,19 @@ class HomeBuildingTask(BaseGameTask):
             time_out=10,
             pre_action=pre_action,
             raise_if_not_found=True,
+        )
+
+    def _count_idle_slots(self, frame: MatLike | None) -> int | None:
+        """统计空位模板的命中数，缺少画面时返回 None。"""
+        if frame is None:
+            return None
+        return len(
+            self.find_feature(
+                FeatureList.home_production_idle,
+                box=self.box_of_screen(*self.IDLE_SLOT_BOX),
+                frame=frame,
+                limit=self.QUEUE_CAPACITY,
+            )
         )
 
     def process_building(self) -> None:
