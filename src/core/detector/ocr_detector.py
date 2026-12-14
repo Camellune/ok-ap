@@ -28,7 +28,7 @@ def restore_ocr_slash(text: str, denominator: int) -> str:
 
     Args:
         text: OCR 返回的文本，分子可带单位，例如 `1.5万`。
-        denominator: 预期的分母，例如委托体力的 300 或磨坊单份用量的 3。
+        denominator: 预期的分母，例如委托体力的 300。
 
     Returns:
         将分母前误读的 `1`、`l` 或 `|` 替换为斜杠后的文本。

@@ -39,14 +39,6 @@ def _level(frame, x, y):
     return np.median(crop(frame, x - 0.002, y - 0.002, x + 0.002, y + 0.002))
 
 
-def is_detail(frame):
-    return (
-        _level(frame, 0.300, 0.325) < 90
-        and _level(frame, 0.720, 0.321) > 228
-        and 194 < _level(frame, 0.500, 0.669) < 228
-    )
-
-
 def material_choice_info(frame):
     """Locate the selected material's magnifier in the substitution dialog."""
     if not (
@@ -66,3 +58,11 @@ def material_choice_info(frame):
         if 0.025 * height < h < 0.036 * height and 0.88 < w / h < 1.12 and 0.58 < area / (w * h) < 0.87
     ]
     return icons[0] if len(icons) == 1 else None
+
+
+def material_slot_selected(frame, x: int) -> bool:
+    """Check the gold top border of the requested slot on a 1920×1080 picker frame."""
+    strip = frame[354:397, x - 36 : x + 36]
+    hsv = cv2.cvtColor(strip, cv2.COLOR_BGR2HSV)
+    gold = cv2.inRange(hsv, np.array([12, 32, 190]), np.array([35, 255, 255]))
+    return bool((gold > 0).mean(axis=1).max() > 0.5)

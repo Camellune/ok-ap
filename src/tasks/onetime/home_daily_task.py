@@ -95,7 +95,7 @@ class HomeDailyTask(BaseGameTask):
     def claim(self):
         frame = self.next_frame()
         if not self._find_levelup_popup(frame):
-            # 磨坊中断恢复后可能还停在建筑管理列表。
+            # 建筑管理列表不在页面导航中，收菜前先退出列表。
             if frame is not None and self.find_one(FeatureList.home_building_check, frame=frame):
                 self.send_key("esc", after_sleep=0)
             self.ui_ensure(page_home)

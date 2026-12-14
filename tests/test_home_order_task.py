@@ -390,6 +390,25 @@ class JapaneseOrderScreenTests(unittest.TestCase):
         self.assertEqual(OrderBoard(self.task)._count(frame), 4)
         self.assertEqual([(c.tier, c.ready) for c in board_row(frame)], [(1, False)] * 4)
 
+    def test_material_picker_confirms_only_the_highlighted_slot(self):
+        picker = fixture_frame("ja_material_choice.jpg", 300, 246)
+        worker = OrderWorkshop(self.task, HomeBuilding.FURNACE)
+        worker.click = Mock()
+        worker.sleep = Mock()
+        worker._on_recipe = Mock(return_value=True)
+        recipe = ORDER_RECIPES[350006]
+        for size in ((1920, 1080), (1280, 720)):
+            with self.subTest(size=size):
+                frame = cv2.resize(picker, size)
+                worker.loop = Mock(return_value=[frame])
+                worker.click.reset_mock()
+                # The first slot stays highlighted even after clicking the second one.
+                with self.assertRaises(OrderReadError):
+                    worker._select(1027, recipe)
+                worker.click.assert_called_once_with(1027 / 1920, 420 / 1080, after_sleep=0.12)
+                worker._select(879, recipe)
+                worker.click.assert_called_with(0.729, 0.694, after_sleep=0.15)
+
     def test_two_material_ordinary_order_is_not_sent_to_text_recognition(self):
         frame = fixture_frame("mixed_board.jpg", 618, 79)
         board = OrderBoard(self.task)

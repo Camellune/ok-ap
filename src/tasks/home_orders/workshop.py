@@ -6,11 +6,10 @@ from src.data.feature_list import FeatureList
 from src.data.home_orders import BACKPACK_ITEMS
 from src.image.home_inventory import reference_frame
 from src.image.home_recipes import _detail_area, _score
-from src.tasks.home_orders.interface import OrderReadError, material_choice_info, ratio
+from src.tasks.home_orders.interface import OrderReadError, material_choice_info, material_slot_selected, ratio
 from src.tasks.home_orders.inventory import recognize
 from src.tasks.home_orders.planner import PARTICLES, Batch
 from src.tasks.home_production.buildings import QUEUE_SLOT_CENTERS, ProductionBuildingTask
-from src.tasks.onetime.home_mill_task import HomeMillTask
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +30,7 @@ class OrderWorkshop(ProductionBuildingTask):
     def _select(self, x, recipe):
         self.click(x / 1920, 420 / 1080, after_sleep=0.12)
         self._wait_view(
-            lambda f: material_choice_info(f) and HomeMillTask._slot_selected(reference_frame(f), x, 490),
+            lambda f: material_choice_info(f) and material_slot_selected(reference_frame(f), x),
             "selected ingredient",
         )
         self.click(0.729, 0.694, after_sleep=0.15)

@@ -4,10 +4,12 @@ from unittest.mock import MagicMock, Mock, call
 
 import cv2
 import numpy as np
-from ok import Box
+from ok import Box, WaitFailedException
 from ok.feature.FeatureSet import FeatureSet
 
 from src.config import config
+from src.data.feature_list import FeatureList
+from src.data.page import page_home, page_main
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 from src.tasks.onetime.home_hatch_task import HatchClaimFailed, HomeHatchTask
 
@@ -59,6 +61,32 @@ class HatchClaimTests(unittest.TestCase):
             return self.task.executor.frame
 
         self.task.next_frame = next_frame
+
+    def test_visits_station_once_across_book_animation_and_returns_to_main(self):
+        home = cv2.resize(_read("ok_templates/screenshot_20261127_220754.png"), (1280, 720))
+        self.replay(home, self.grid, self.transition, self.queue, self.grid, self.grid)
+        task = self.task
+        task.MAX_BUILDINGS = 1
+        task.executor.exit_event.is_set.return_value = False
+        task.executor.wait_until_settle_time = 0
+        task.ui_ensure = Mock(return_value=True)
+        task.wait_click_feature = Mock()
+        task.process_building = Mock()
+        task.run()
+        task.wait_click_feature.assert_called_once_with(
+            FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=0
+        )
+        task.process_building.assert_called_once_with()
+        self.assertEqual(self.actions, [(2, "hatch_station"), (4, "esc"), (6, "esc")])
+        self.assertEqual(task.ui_ensure.call_args_list, [call(page_home), call(page_main)])
+
+    def test_missing_grid_after_exit_does_not_repeat_escape_or_start_navigation(self):
+        self.replay(None, *([self.transition] * 4))
+        self.task.ui_ensure = Mock()
+        with self.assertRaises(WaitFailedException):
+            self.task._close_building()
+        self.assertEqual(self.actions, [(0, "esc")])
+        self.task.ui_ensure.assert_not_called()
 
     def test_notice_and_both_challenge_buttons_scale_with_game(self):
         one_button = self.raid.copy()

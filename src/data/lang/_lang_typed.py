@@ -109,40 +109,6 @@ class ExampleModule(_LangModuleBaseT):
     """取消"""
 
 
-class HomeMillModule(_LangModuleBaseT):
-    """home_mill — OCR 语言节点（值取自 zh_CN）"""
-
-    working: re.Pattern[str]
-    """(?i)^(?:工作中)$"""
-
-    ready: re.Pattern[str]
-    """(?i)^(?:待收取)$"""
-
-    crafted: re.Pattern[str]
-    """(?i)^(?:制作完成|製作完成)[!！]?$"""
-
-    product_salt: re.Pattern[str]
-    """(?i)(?:盐|鹽)"""
-
-    product_wheat_flour: re.Pattern[str]
-    """(?i)(?:金麦面粉|金麥麵粉)"""
-
-    product_moon_potato: re.Pattern[str]
-    """(?i)(?:新月薯泥)"""
-
-    product_wolf_pepper: re.Pattern[str]
-    """(?i)(?:狼椒粉)"""
-
-    product_tomato_sauce: re.Pattern[str]
-    """(?i)(?:红茄酱|紅茄醬)"""
-
-    product_corn_flour: re.Pattern[str]
-    """(?i)(?:玉米粉)"""
-
-    product_pie_flour: re.Pattern[str]
-    """(?i)(?:派派粉)"""
-
-
 class HomeOrderModule(_LangModuleBaseT):
     """home_order — OCR 语言节点（值取自 zh_CN）"""
 
@@ -396,7 +362,6 @@ class _LangAccessorTyped:
     cloud_route: CloudRouteModule
     commission: CommissionModule
     example: ExampleModule
-    home_mill: HomeMillModule
     home_order: HomeOrderModule
     home_production: HomeProductionModule
     login: LoginModule

@@ -206,7 +206,6 @@ config: AppConfig = {
         ["src.tasks.onetime.commission_daily_task", "CommissionDailyTask"],
         ["src.tasks.onetime.claim_daily_task", "ClaimDailyTask"],
         ["src.tasks.onetime.home_order_task", "HomeOrderTask"],
-        ["src.tasks.onetime.home_mill_task", "HomeMillTask"],
         ["src.tasks.onetime.seed_shop_task", "SeedShopTask"],
         ["src.tasks.onetime.home_production_task", "HomeProductionTask"],
         ["src.tasks.onetime.run_route_task", "RunRouteTask"],
