@@ -18,12 +18,14 @@ import numpy as np
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from src.data.home_buildings import HOME_DIR, ITEM_DIR
 from src.data.home_recipe_ids import RECIPE_IDS
 from src.image.home_buildings import compile_building_template, decode_building_template
 from tools.game_assets import TableArchive, configure_unitypy, decode_texture2d
 from tools.game_cdn import GameResources, add_cdn_arguments
 
-DEFAULT_OUTPUT = Path(__file__).resolve().parents[1] / "assets" / "home"
+DEFAULT_OUTPUT = HOME_DIR
+ITEMS = ITEM_DIR.relative_to(HOME_DIR)
 SUPPORTED_RECIPE_IDS = frozenset(RECIPE_IDS.values())
 ICON_DIRECTORY = "UI/Icon/Item/"
 BUILDING_DIRECTORY = "UI/Icon/HomeBuilding/"
@@ -335,10 +337,9 @@ class HomeTextures:
 
 def _export_textures(resources, recipes, buildings, stage):
     source = HomeTextures(resources)
-    icons = stage / "recipes/icons"
-    previews = stage / "buildings/icons"
+    icons = stage / ITEMS
     templates = stage / "buildings/templates"
-    for folder in (icons, previews, templates):
+    for folder in (icons, templates):
         folder.mkdir(parents=True)
     for recipe in recipes:
         if icon := recipe.get("icon"):
@@ -347,7 +348,7 @@ def _export_textures(resources, recipes, buildings, stage):
     compiled = {}
     for building in buildings.values():
         if preview := building.get("preview_icon"):
-            building["preview_icon"] = source.item(preview, previews)
+            building["preview_icon"] = source.item(preview, icons)
         if not (icon := building.pop("icon", None)):
             continue
         animation = building.pop("animation", None)
@@ -364,14 +365,40 @@ def _export_textures(resources, recipes, buildings, stage):
         raise ValueError("缺少家园纹理，取消更新")
 
 
-def _managed_files(recipes, buildings):
+def _order_icons(home):
+    index = home / "orders/orders.json"
+    if not index.is_file():
+        return set()
+    items = json.loads(index.read_text(encoding="utf-8"))["items"]
+    files = set()
+    for row in items.values():
+        icon = Path(row["icon"])
+        if re.fullmatch(r"[\w-]+\.webp", icon.name):
+            files.add(ITEMS / icon.name)
+            if icon.parent == Path("orders/icons"):
+                files.add(icon)
+    return files
+
+
+def _managed_files(recipes, buildings, *, legacy=False):
     """Only files referenced by our snapshots may be replaced or retired."""
-    files = {Path("recipes/icons") / Path(r["icon"]).name for r in recipes if "icon" in r}
+    files = set()
+
+    def item(name, old_folder):
+        filename = Path(name).name
+        if filename.endswith(".webp"):
+            files.add(ITEMS / filename)
+        if legacy:
+            files.add(Path(old_folder) / filename)
+
+    for recipe in recipes:
+        if icon := recipe.get("icon"):
+            item(icon, "recipes/icons")
     for record in buildings.values():
         if template := record.get("template"):
             files.add(Path("buildings/templates") / Path(template).name)
         if preview := record.get("preview_icon"):
-            files.add(Path("buildings/icons") / Path(preview).name)
+            item(preview, "buildings/icons")
         # Migrate the previous PNG export, including its idle icons and sheets.
         if icon := record.get("icon"):
             files.add(Path("buildings/icons") / Path(icon).name)
@@ -404,7 +431,9 @@ def extract_recipes(resources: GameResources, output: Path, csv_path: Path | Non
     for path in catalogs:
         if (output / path).is_file():
             old.update(json.loads((output / path).read_text(encoding="utf-8")))
-    previous = _managed_files(old.get("recipes", []), old.get("buildings", {}))
+    previous = _managed_files(old.get("recipes", []), old.get("buildings", {}), legacy=True)
+    # Orders are refreshed separately. Their icons must survive a recipe-only update.
+    previous -= _order_icons(output)
 
     # Validate both catalogs and all referenced textures before publishing either.
     output.mkdir(parents=True, exist_ok=True)
@@ -413,6 +442,7 @@ def extract_recipes(resources: GameResources, output: Path, csv_path: Path | Non
         _export_textures(resources, recipes, catalog.buildings, stage)
         current = _managed_files(recipes, catalog.buildings)
         for path, document in catalogs.items():
+            (stage / path).parent.mkdir(parents=True, exist_ok=True)
             (stage / path).write_text(
                 json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
             )
@@ -420,6 +450,7 @@ def extract_recipes(resources: GameResources, output: Path, csv_path: Path | Non
             (output / path).parent.mkdir(parents=True, exist_ok=True)
             (stage / path).replace(output / path)
         for path in catalogs:
+            (output / path).parent.mkdir(parents=True, exist_ok=True)
             (stage / path).replace(output / path)
         for obsolete in previous - current:
             (output / obsolete).unlink(missing_ok=True)

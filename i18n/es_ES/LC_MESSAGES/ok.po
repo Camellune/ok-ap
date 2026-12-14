@@ -504,6 +504,9 @@ msgstr "Entrega pedidos del hogar y usa varios edificios a la vez cuando haya ma
 msgid "已提交订单"
 msgstr "Pedidos entregados"
 
+msgid "使用元素石炉转换"
+msgstr "Usar el horno elemental para conversiones"
+
 msgid "提交普通订单"
 msgstr "Entregar pedidos normales"
 

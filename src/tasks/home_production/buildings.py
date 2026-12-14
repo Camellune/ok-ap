@@ -51,7 +51,7 @@ class ProductionBuildingTask(HomeBuildingTask):
 
     def __init__(self, scheduler: BaseGameTask, building: HomeBuilding):
         super().__init__(scheduler.executor, scheduler._app)
-        if building not in RECIPES_BY_BUILDING:
+        if building not in RECIPES_BY_BUILDING and building is not HomeBuilding.ELEMENTAL_KILN:
             raise ValueError(f"Unsupported production building: {building}")
         self.building = HomeBuilding(building)
         self._scheduler = scheduler
@@ -481,10 +481,11 @@ class ProductionBuildingTask(HomeBuildingTask):
         assert previous is not None
         return frame, previous
 
-    def _enqueue_batch(self, remaining, *, verify, before_start, queue_ready, after_start):
-        self.click(0.865, QUANTITY_ROW_Y, after_sleep=0.4)
-        frame, actual = self._wait_quantity_preview(verify)
-        if actual > remaining:
+    def _enqueue_batch(self, remaining, *, verify, before_start, queue_ready, after_start, direct=False):
+        if not direct:
+            self.click(0.865, QUANTITY_ROW_Y, after_sleep=0.4)
+            frame, actual = self._wait_quantity_preview(verify)
+        if direct or actual > remaining:
             self.click(0.765, QUANTITY_ROW_Y)
             for digit in str(remaining):
                 self.send_key(digit)

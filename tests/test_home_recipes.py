@@ -5,11 +5,10 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from src.data.home_buildings import HomeBuilding
+from src.data.home_buildings import ITEM_DIR, HomeBuilding
 from src.data.home_recipes import (
     FORGING_RECIPES_BY_ID,
     HOME_RECIPES,
-    RECIPE_DIR,
     RECIPES_BY_BUILDING,
     RECIPES_BY_ID,
     ForgingRecipe,
@@ -125,7 +124,7 @@ class RecipeRecognitionTests(unittest.TestCase):
         frame = np.full((1080, 1920, 3), 235, np.uint8)
 
         def draw(name, x, y, size):
-            icon = cv2.imdecode(np.fromfile(RECIPE_DIR / "icons" / name, np.uint8), cv2.IMREAD_UNCHANGED)
+            icon = cv2.imdecode(np.fromfile(ITEM_DIR / name, np.uint8), cv2.IMREAD_UNCHANGED)
             assert icon is not None
             icon = cv2.resize(icon, (size, size), interpolation=cv2.INTER_AREA)
             alpha = icon[:, :, 3:] / 255

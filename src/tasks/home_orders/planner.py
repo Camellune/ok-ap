@@ -1,130 +1,130 @@
-"""Allocate inventory to whole orders, then assign immediately producible batches to buildings."""
+"""Reserve whole orders against one stock snapshot and the static recipe graph."""
 
-from collections import Counter, defaultdict
+from collections import Counter
 from dataclasses import dataclass
 
+from src.data.home_buildings import HomeBuilding
+from src.data.home_orders import ORDER_RECIPES, PRODUCTION_SECONDS
 
-@dataclass(frozen=True)
-class Recipe:
-    ingredients: tuple[tuple[str, int], ...]
-    buildings: tuple[str, ...]
+# All nine elemental currencies are interchangeable in ore conversions.
+PARTICLES = -1
 
 
-@dataclass(frozen=True)
-class Batch:
-    building: str
-    item: str
+@dataclass(frozen=True, slots=True)
+class Order:
+    item: int
     quantity: int
 
 
-def plan_orders(orders, stock, recipes, *, missing_recipes=None):
-    """Consume a private copy per order. A failed branch releases every reservation."""
-    best_orders, best_jobs = [], Counter()
-    best_score = (-1, -1)
+@dataclass(frozen=True, slots=True)
+class Batch:
+    item: int
+    quantity: int
+    inputs: tuple[tuple[int, int], ...]
 
-    def reserve(item, quantity, remaining, jobs, ancestors):
-        used = min(quantity, remaining[item])
-        remaining[item] -= used
-        missing = quantity - used
-        if not missing:
-            return True
-        recipe = recipes.get(item)
-        if not recipe and missing_recipes is not None:
-            missing_recipes.add(item)
-        if item in ancestors or not recipe or not recipe.buildings or not recipe.ingredients:
-            return False
-        for material, cost in recipe.ingredients:
-            if not reserve(material, missing * cost, remaining, jobs, ancestors | {item}):
-                return False
-        jobs[item] += missing
+    @property
+    def recipe(self):
+        return ORDER_RECIPES[self.item]
+
+    @property
+    def seconds(self):
+        return PRODUCTION_SECONDS[self.recipe.products[0].product_id] * self.quantity
+
+    def available(self, stock):
+        return min(self.quantity, *(stock.get(i, 0) // cost for i, cost in self.inputs))
+
+
+def inventory_items(orders, *, kiln=False):
+    pending = {order.item for order in orders}
+    result = set()
+    while pending:
+        item = pending.pop()
+        if item in result:
+            continue
+        result.add(item)
+        recipe = ORDER_RECIPES.get(item)
+        if recipe and (kiln or HomeBuilding.ELEMENTAL_KILN not in recipe.buildings):
+            for slot in recipe.ingredients:
+                pending.update(o.item.item_id for o in slot.options if o.item.item_type == 3)
+    return result
+
+
+def _reserve(item, count, stock, jobs, kiln, ancestors):
+    used = min(stock[item], count)
+    stock[item] -= used
+    if used == count:
         return True
+    recipe = ORDER_RECIPES.get(item)
+    if not recipe or item in ancestors or (not kiln and HomeBuilding.ELEMENTAL_KILN in recipe.buildings):
+        return False
 
-    def choose(index, available, production, accepted):
-        nonlocal best_orders, best_jobs, best_score
-        if len(accepted) + len(orders) - index < best_score[0]:
+    output = recipe.products[0].count
+    batches = (count - used + output - 1) // output
+    for slot in recipe.ingredients:
+        first = slot.options[0]
+        if first.item.item_type == 10:
+            stock[PARTICLES] -= first.count * batches
+            if stock[PARTICLES] < 0:
+                return False
+        elif len(slot.options) == 1:
+            if not _reserve(first.item.item_id, first.count * batches, stock, jobs, kiln, ancestors | {item}):
+                return False
+        # Wood for charcoal is allocated last, after all mandatory uses of either wood.
+    jobs[item] += batches
+    stock[item] += output * batches - (count - used)
+    return True
+
+
+def _batches(jobs, remaining):
+    result = []
+    for item, quantity in jobs.items():
+        recipe = ORDER_RECIPES[item]
+        inputs = []
+        for slot in recipe.ingredients:
+            first = slot.options[0]
+            if first.item.item_type == 10:
+                inputs.append((PARTICLES, first.count))
+            elif len(slot.options) == 1:
+                inputs.append((first.item.item_id, first.count))
+            else:
+                # The catalog's only interchangeable backpack slot is charcoal's wood.
+                (wood,) = recipe.ingredients
+                for option in wood.options:
+                    key = option.item.item_id
+                    count = min(quantity, remaining[key] // option.count)
+                    if count:
+                        result.append(Batch(item, count, ((key, option.count),)))
+                        quantity -= count
+                if quantity:
+                    return None
+        if quantity:
+            result.append(Batch(item, quantity, tuple(inputs)))
+    return result
+
+
+def plan_orders(orders, stock, *, kiln=False, buildings=None):
+    """Maximize complete orders, retaining board order on ties. At most 15 cards."""
+    best, batches = [], []
+
+    def choose(index, remaining, jobs, accepted):
+        nonlocal best, batches
+        if len(accepted) + len(orders) - index <= len(best):
             return
         if index == len(orders):
-            stations = {b for item in production for b in recipes[item].buildings}
-            parallel = len(allocate_buildings(production, stock, recipes, stations))
-            score = (len(accepted), parallel)
-            if score > best_score:
-                best_score, best_orders, best_jobs = score, accepted, production
+            if (plan := _batches(jobs, remaining)) is not None and (
+                buildings is None or all(any(b in buildings for b in job.recipe.buildings) for job in plan)
+            ):
+                best, batches = accepted, plan
             return
-        order, item, quantity = orders[index]
-        remaining = available.copy()
-        jobs = production.copy()
-        if quantity > 0 and reserve(item, quantity, remaining, jobs, set()):
-            choose(index + 1, remaining, jobs, [*accepted, order])
-        choose(index + 1, available, production, accepted)
+        order = orders[index]
+        available, proposed = remaining.copy(), jobs.copy()
+        if (
+            order.quantity > 0
+            and _reserve(order.item, order.quantity, available, proposed, kiln, set())
+            and _batches(proposed, available) is not None
+        ):
+            choose(index + 1, available, proposed, [*accepted, order])
+        choose(index + 1, remaining, jobs, accepted)
 
-    # A board has at most fifteen cards. Prefer more deliverable orders, then more
-    # working buildings. Equal plans retain the game's display order.
     choose(0, Counter(stock), Counter(), [])
-    return best_orders, best_jobs
-
-
-def allocate_buildings(production, stock, recipes, idle):
-    """Reserve inputs for one batch per idle building, sharing interchangeable producers."""
-    materials = Counter(stock)
-    unassigned = Counter(production)
-    quantities = Counter()
-    assignments = {}
-    inputs_by_item = {}
-    for item in production:
-        costs = Counter()
-        for material, cost in recipes[item].ingredients:
-            costs[material] += cost
-        inputs_by_item[item] = costs
-
-    def can_start(item):
-        return unassigned[item] > 0 and all(materials[m] >= cost for m, cost in inputs_by_item[item].items())
-
-    def allocate(building, item, count):
-        unassigned[item] -= count
-        quantities[building] += count
-        for material, cost in inputs_by_item[item].items():
-            materials[material] -= count * cost
-
-    # Give buildings with fewer choices first pick. Seed one unit before distributing
-    # the rest, so a flexible producer cannot monopolize another building's inputs.
-    free = set(idle)
-    while free:
-        choices = {b: [i for i in production if b in recipes[i].buildings and can_start(i)] for b in free}
-        eligible = [b for b in free if choices[b]]
-        if not eligible:
-            break
-        building = min(eligible, key=lambda b: (len(choices[b]), b))
-        item = min(
-            choices[building],
-            key=lambda i: (
-                sum(i in choices[b] for b in free),
-                i in assignments.values(),
-                -unassigned[i],
-                i,
-            ),
-        )
-        free.remove(building)
-        assignments[building] = item
-        allocate(building, item, 1)
-
-    producers = defaultdict(list)
-    for building, item in assignments.items():
-        producers[item].append(building)
-    for item, buildings in producers.items():
-        inputs = inputs_by_item[item].items()
-        extra = min(unassigned[item], *(materials[m] // cost for m, cost in inputs))
-        # Keep intermediate goods flowing to the next buildings, even while their
-        # current batches are running. Once their needs are covered, lift the cap.
-        consumers = [
-            (count, inputs_by_item[product][item], len(recipes[product].buildings))
-            for product, count in production.items()
-            if count > 0 and item in inputs_by_item[product]
-        ]
-        shortfall = sum(count * cost for count, cost, _ in consumers) - stock.get(item, 0)
-        if shortfall > 0:
-            tranche = sum(min(count, 2 * stations) * cost for count, cost, stations in consumers)
-            extra = min(extra, max(0, min(shortfall, tranche) - len(buildings)))
-        each, remainder = divmod(extra, len(buildings))
-        for index, building in enumerate(buildings):
-            allocate(building, item, each + (index < remainder))
-    return [Batch(building, item, quantities[building]) for building, item in assignments.items()]
+    return best, batches

@@ -504,6 +504,9 @@ msgstr "Deliver homestead orders and run buildings in parallel when all material
 msgid "已提交订单"
 msgstr "Orders delivered"
 
+msgid "使用元素石炉转换"
+msgstr "Use the Elemental Kiln for conversions"
+
 msgid "提交普通订单"
 msgstr "Submit normal orders"
 

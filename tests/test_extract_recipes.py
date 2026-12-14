@@ -9,9 +9,10 @@ import cv2
 import numpy as np
 from PIL import Image
 
-from src.data.home_buildings import BUILDING_DIR, BuildingTemplate, HomeBuilding
+from src.data.home_buildings import BUILDING_DIR, HOME_DIR, ITEM_DIR, BuildingTemplate, HomeBuilding
 from src.data.home_recipes import RECIPE_DIR, RECIPE_IDS
 from src.image.home_buildings import compile_building_template, decode_building_template
+from tools.extract_home_orders import extract_orders
 from tools.extract_recipes import ICON_SIZE, RecipeCatalog, extract_recipes, write_csv
 from tools.game_cdn import RELEASES
 
@@ -92,9 +93,8 @@ class RecipeDataTests(unittest.TestCase):
                 self.assertAlmostEqual(float(template.weights.sum()), 1, places=5)
                 if building.preview_icon:
                     previews.add(building.preview_icon)
-                    with Image.open(BUILDING_DIR / "icons" / building.preview_icon) as icon:
+                    with Image.open(ITEM_DIR / building.preview_icon) as icon:
                         self.assertEqual((icon.format, icon.mode, icon.size), ("WEBP", "RGBA", (252, 252)))
-        self.assertEqual({p.name for p in (BUILDING_DIR / "icons").iterdir()}, previews)
         self.assertEqual({p.name for p in (BUILDING_DIR / "templates").iterdir()}, templates)
         self.assertFalse(list(BUILDING_DIR.rglob("*.png")))
         self.assertEqual((len(previews), len(templates), frames), (4, 24, 684))
@@ -149,12 +149,16 @@ class RecipeDataTests(unittest.TestCase):
 
     def test_icon_directory_contains_only_the_referenced_source_textures(self):
         self.assertCountEqual([r["id"] for r in self.recipes.values() if "icon" in r], RECIPE_IDS.values())
-        expected = {Path(self.recipes[ident]["icon"]).name for ident in RECIPE_IDS.values()}
-        self.assertEqual(len(expected), 106)
-        directory = RECIPE_DIR / "icons"
-        self.assertEqual({p.name for p in directory.iterdir()}, expected)
+        recipes = {self.recipes[ident]["icon"] for ident in RECIPE_IDS.values()}
+        self.assertEqual(len(recipes), 106)
+        previews = {r["preview_icon"] for r in self.building_data["buildings"].values() if "preview_icon" in r}
+        items = json.loads((HOME_DIR / "orders/orders.json").read_text(encoding="utf-8"))["items"]
+        expected = recipes | previews | {r["icon"] for r in items.values()}
+        self.assertEqual(ITEM_DIR, HOME_DIR / "items")
+        self.assertEqual({p.name for p in ITEM_DIR.iterdir()}, expected)
+        self.assertEqual(set(HOME_DIR.rglob("*.webp")), {ITEM_DIR / name for name in expected})
         self.assertEqual(self.data["icon_size"], ICON_SIZE)
-        for file in directory.iterdir():
+        for file in ITEM_DIR.iterdir():
             with self.subTest(icon=file.name), Image.open(file) as image:
                 self.assertEqual((file.suffix, image.format), (".webp", "WEBP"))
                 self.assertEqual((image.mode, image.size), ("RGBA", (252, 252)))
@@ -216,10 +220,16 @@ class RecipeExtractorTests(unittest.TestCase):
                 (output / folder / "old.png").touch()
             (output / "recipes/icons/other.png").write_bytes(b"unrelated")
             (output / "recipes/icons/obsolete.webp").touch()
+            (output / "items").mkdir()
+            (output / "items/shared.webp").write_bytes(b"still in the backpack")
+            (output / "items/retired.webp").touch()
+            (output / "orders").mkdir()
+            (output / "orders/orders.json").write_text('{"items":{"1":{"icon":"shared.webp"}}}', encoding="utf-8")
             (output / "buildings/templates").mkdir()
             (output / "buildings/templates/obsolete.bin").touch()
             (output / "recipes/recipes.json").write_text(
-                '{"recipes":[{"icon":"old.png"},{"icon":"obsolete.webp"}]}', encoding="utf-8"
+                '{"recipes":[{"icon":"old.png"},{"icon":"obsolete.webp"},{"icon":"shared.webp"},{"icon":"retired.webp"}]}',
+                encoding="utf-8",
             )
             (output / "buildings/buildings.json").write_text(
                 '{"buildings":{"1":{"icon":"old.png","animation":{"image":"old.png"}},"2":{"template":"obsolete.bin"}}}',
@@ -234,14 +244,61 @@ class RecipeExtractorTests(unittest.TestCase):
             self.assertCountEqual([c.args[0] for c in resources.read_bundle.call_args_list], [item, building, sheet])
             self.assertEqual((output / "recipes/icons/other.png").read_bytes(), b"unrelated")
             self.assertEqual(list(output.rglob("*.png")), [output / "recipes/icons/other.png"])
-            self.assertEqual(list(output.rglob("*.webp")), [output / "recipes/icons/selected.webp"])
-            with Image.open(output / "recipes/icons/selected.webp") as image:
+            self.assertCountEqual(
+                output.rglob("*.webp"), [output / "items/selected.webp", output / "items/shared.webp"]
+            )
+            self.assertEqual((output / "items/shared.webp").read_bytes(), b"still in the backpack")
+            with Image.open(output / "items/selected.webp") as image:
                 self.assertEqual(image.tobytes(), _test_image().tobytes())
             (file,) = output.rglob("*.bin")
             self.assertEqual(file.parent, output / "buildings/templates")
             rows = json.loads((output / "buildings/buildings.json").read_text(encoding="utf-8"))["buildings"]
             self.assertEqual(rows["1"], {"name": "test", "template": file.name, "animation_frames": 1})
             self.assertEqual(rows["2"], {"name": "test"})
+
+    @patch("tools.extract_recipes.configure_unitypy")
+    @patch("tools.extract_home_orders.RecipeCatalog")
+    @patch("tools.extract_recipes.decode_texture2d")
+    def test_orders_share_recipe_and_mine_icons_and_prune_only_unused_items(self, decode, catalog, unity):
+        resources = Mock(server="cn", version="test")
+        common = {
+            i: {"id": i, "bagType": 3, "subType": 33, "itemGrade": 0, "rarity": 0, "icon": f"UI/Icon/Item/{name}.png"}
+            for i, name in enumerate(("recipe", "mine", "new", "new"), 1)
+        }
+        tables = {
+            "common_item": list(common.values()),
+            "home_exchange_order": [{"orderID": 1, "orderLevel": 2, "orderNeedMaterials": "3#1#2"}],
+        }
+        catalog.return_value.rows.side_effect = lambda name: tables.get(name, [])
+        catalog.return_value.row.side_effect = lambda table, key: common[key]
+        catalog.return_value.name.return_value = "test"
+        resources.assets_by_prefix.return_value = {"Assets/Arts/UI/Icon/Item/new.png": "new"}
+        decode.return_value = _test_image()
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            for folder in ("items", "recipes", "buildings", "orders/icons"):
+                (output / folder).mkdir(parents=True)
+            for name in ("recipe", "mine", "retired", "unrelated"):
+                (output / "items" / f"{name}.webp").write_bytes(name.encode())
+            (output / "orders/icons/legacy.webp").touch()
+            meta = {"server": "cn", "version": "test", "language": "chs"}
+            files = {
+                "recipes/recipes.json": {"recipes": [{"icon": "recipe.webp", "outputs": [], "ingredients": []}]},
+                "buildings/buildings.json": {"buildings": {"1": {"preview_icon": "mine.webp"}}},
+                "orders/orders.json": {
+                    "items": {"1": {"icon": "retired.webp"}, "2": {"icon": "orders/icons/legacy.webp"}}
+                },
+            }
+            for filename, data in files.items():
+                (output / filename).write_text(json.dumps(meta | data), encoding="utf-8")
+            extract_orders(resources, output)
+            resources.read_bundle.assert_called_once_with("new")
+            items = json.loads((output / "orders/orders.json").read_text(encoding="utf-8"))["items"]
+            self.assertEqual([r["icon"] for r in items.values()], ["recipe.webp", "mine.webp", "new.webp", "new.webp"])
+            self.assertEqual(
+                {p.relative_to(output).as_posix() for p in output.rglob("*.webp")},
+                {"items/recipe.webp", "items/mine.webp", "items/new.webp", "items/unrelated.webp"},
+            )
 
     def test_nested_drop_tables_and_recursion_guard(self):
         tables = {
@@ -289,7 +346,7 @@ class RecipeExtractorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "空帧"):
                 extract_recipes(resources, output)
             self.assertEqual(old.read_bytes(), b"previous")
-            self.assertFalse((output / "recipes/icons/item.webp").exists())
+            self.assertFalse((output / "items/item.webp").exists())
             self.assertFalse(list(output.rglob("*.bin")))
             self.assertFalse((output / "recipes/recipes.json").exists())
             self.assertFalse((output / "buildings/buildings.json").exists())
@@ -310,12 +367,13 @@ class RecipeExtractorTests(unittest.TestCase):
         decode.side_effect = [_test_image(), _test_image(32)]
         with tempfile.TemporaryDirectory() as tmp:
             output = Path(tmp)
-            (output / "recipes/icons").mkdir(parents=True)
-            (output / "recipes/icons/a.webp").write_bytes(b"previous")
+            (output / "recipes").mkdir()
+            (output / "items").mkdir()
+            (output / "items/a.webp").write_bytes(b"previous")
             original = '{"recipes":[{"icon":"a.webp"}]}'
             (output / "recipes/recipes.json").write_text(original, encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "尺寸"):
                 extract_recipes(resources, output)
             self.assertEqual((output / "recipes/recipes.json").read_text(encoding="utf-8"), original)
-            self.assertEqual((output / "recipes/icons/a.webp").read_bytes(), b"previous")
-            self.assertFalse((output / "recipes/icons/b.webp").exists())
+            self.assertEqual((output / "items/a.webp").read_bytes(), b"previous")
+            self.assertFalse((output / "items/b.webp").exists())

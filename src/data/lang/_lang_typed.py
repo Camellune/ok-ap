@@ -146,23 +146,11 @@ class HomeMillModule(_LangModuleBaseT):
 class HomeOrderModule(_LangModuleBaseT):
     """home_order — OCR 语言节点（值取自 zh_CN）"""
 
-    normal: re.Pattern[str]
-    """(?i)^(?:普通)$"""
+    praise_compass: str
+    """恩赞星律罗盘"""
 
-    intermediate: re.Pattern[str]
-    """(?i)^(?:中级)$"""
-
-    advanced: re.Pattern[str]
-    """(?i)^(?:高级)$"""
-
-    building_source: re.Pattern[str]
-    """(?i)家[园圆][\\s.·:：—–\\-]+(.+)"""
-
-    external_source: re.Pattern[str]
-    """(?i)掉落|采集|野外|采矿|种植|捕捞"""
-
-    queue_idle: re.Pattern[str]
-    """(?i)^(?:空闲中?)$"""
+    fertility_compass: str
+    """丰壤星律罗盘"""
 
 
 class HomeProductionModule(_LangModuleBaseT):

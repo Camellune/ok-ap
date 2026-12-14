@@ -12,6 +12,8 @@ from src.interaction.mouse import run_at_window_pos
 class FrameworkOverrideMixin(TaskMixinBase):
     """覆写 BaseTask 方法，叠加分辨率映射、账号后缀等逻辑。"""
 
+    scroll_cursor_delay = 0.5
+
     def find_feature(
         self,
         feature_name=None,
@@ -165,7 +167,7 @@ class FrameworkOverrideMixin(TaskMixinBase):
         if is_child_session_interaction(interaction) or is_child_session_window(getattr(self, "hwnd", None)):
             super().scroll(px, py, count)
         else:
-            run_at_window_pos(self.get_game_hwnd(), super().scroll, px, py, 0.5, px, py, count)
+            run_at_window_pos(self.get_game_hwnd(), super().scroll, px, py, self.scroll_cursor_delay, px, py, count)
         if after_sleep > 0:
             self.sleep(after_sleep)
 

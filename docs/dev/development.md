@@ -36,7 +36,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/image/` | 图像算法：`rotated_template`（旋转模板匹配）、`stability`（图像指纹）、`frame_processes`、`hsv_config`、`button_detector`（固定 Box 按钮检测，无 OCR）、`glow_target_detector`（可射击光圈，HSV+圆弧拟合）、`treasure_band_detector`（开锁颜色带，HSV+连通域）、`rhythm_detector`（音游音符及长条头尾）、`jenga_detector`（祖赞卡之梯的悬挂图腾与塔顶） |
 | `src/yolo/` | YOLO 模型注册（`models.py`）与 OpenVINO 推理 |
 | `src/tasks/onetime/` | 一次性任务 |
-| `src/tasks/home_orders/` | 家园订单看板、材料来源和制作队列的识别与导航，整单材料预留和多建筑排产 |
+| `src/tasks/home_orders/` | 家园背包和订单看板扫描，按完整配方预留整单材料，缓存建筑位置并跟踪本轮生产 |
 | `src/tasks/home_production/` | 按队列进入建筑、选中配方、核对原料并确认入队 |
 | `src/route/` | 路线与运行方案存储、分段录制、导航回放、每条路线的配置加载与调度器（刷闪、收集） |
 | `src/patrol/` | 巡游计划存储、飞行调度、发现定位、进度快照和报告。复用路线的定位、转向、停稳和按键释放 |
@@ -57,8 +57,10 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/data/lang/` | `assets/lang/*.json` 的读取器 |
 | `ok_templates/` | 内置模板页截取的完整游戏画面和源标注 `coco_annotations.json` |
 | `assets/templates/` | 随应用发布的拆分模板，每个 PNG 保存一个标注区域 |
-| `assets/home/recipes/` | 完整配方表和已适配配方的无损 WebP 图标 |
-| `assets/home/buildings/` | 建筑表、预计算二进制模板和矿场预览图 |
+| `assets/home/items/` | 家园物品的无损 WebP 图标，供配方、矿场预览、背包和订单共用 |
+| `assets/home/recipes/` | 完整配方表 |
+| `assets/home/buildings/` | 建筑表和预计算二进制模板 |
+| `assets/home/orders/` | 订单需求、背包物品索引和生产时间 |
 | `assets/map/` | 每个区域的灰度定位底图 `reference.jpg` 和保存原始坐标系、地图投影与传送点的 `map.json` |
 | `ok-script-toolkit.json` | VS Code 的 ok 开发插件使用的源目录、标签枚举路径与类名 |
 | `assets/lang/` | **OCR 匹配文本**（不是 UI 文案） |
@@ -168,7 +170,7 @@ view = self.open_region_map(101000)  # 保持弗利斯城邦的区域地图打�
 
 ### 从更新 CDN 提取地图和配方
 
-两个工具共用 `tools/game_cdn.py` 下载 PC 热更新资源，由 `tools/game_assets.py`
+地图、家园配方和订单提取工具共用 `tools/game_cdn.py` 下载 PC 热更新资源，由 `tools/game_assets.py`
 解析清单、配置表和纹理。生成时不需要安装游戏，应用运行时只读仓库中的生成结果。
 默认使用 `RELEASES` 中已验证的国服资源版本，`--server jp` 选择日服。
 `--version` 接受相应区服的数字资源版本号。工具不会自动追踪新版本。
@@ -190,19 +192,26 @@ view = self.open_region_map(101000)  # 保持弗利斯城邦的区域地图打�
 
 ```powershell
 uv run --locked python tools/extract_recipes.py --csv tmp/home_recipes.csv
+uv run --locked python tools/extract_home_orders.py
 uv run --locked python tools/extract_recipes.py --server jp --output tmp/home_jp
+uv run --locked python tools/extract_home_orders.py --server jp --output tmp/home_jp
 uv run --locked python -m unittest discover -s tests -p "test_*recipes.py"
 uv run --locked python -m unittest `
     tests.test_home_buildings tests.test_home_production_task `
-    tests.test_home_mill_task tests.test_home_hatch_task
+    tests.test_home_order_task tests.test_home_mill_task `
+    tests.test_home_hatch_task
 ```
 
 国服默认输出到 `assets/home/`。日服默认输出到对应版本的缓存目录，保留队列用作
-gettext 原文的中文名称。`--output` 指定 `recipes/` 和 `buildings/` 的共同父目录。
+gettext 原文的中文名称。`--output` 指定四个子目录的共同父目录，
+包括 `items/`、`recipes/`、`buildings/` 和 `orders/`。
 `--csv` 可选，适合按建筑、原料和产物筛选。
-更新时一起提交两个子目录的改动。工具会检查图集尺寸和每一帧的透明通道，
+先提取配方和建筑，再用同版本资源提取订单。更新时一起提交四个子目录的改动。配方工具会检查图集尺寸和每一帧的透明通道，
 并重新解码二进制模板和 WebP 图标。整批通过后再替换输出文件，清理旧表引用但新表不再使用的资源。
 
+- `items/` 按原始纹理名存放家园物品图标，同一纹理只导出一份。
+  配方和背包的 `icon`、矿场的 `preview_icon` 都只保存文件名，
+  运行时通过 `ITEM_DIR` 定位。两个提取工具清理旧图时都会保留其他表仍在引用的文件。
 - `buildings/buildings.json` 按游戏 ID 收录整张 `home_building` 表，包括没有生产配方的建筑。
   通过 `home_building_group.type` 关联 `home_building_type`，
   仅为 `homeManageTab` 非零的建筑提取图片。
@@ -212,9 +221,9 @@ gettext 原文的中文名称。`--output` 指定 `recipes/` 和 `buildings/` �
   生产建筑另存生产类型、生产组、卡片布局和分类页签。
   采集建筑从 `home_building_homecollection` 读取采集方案。若建筑贴图重复，
   再按 `home_building_collectionplan.products` 的第一项查 `products_collection.dropShow`，
-  将对应物品图标作为 `preview_icon` 导出到 `buildings/icons/`。
+  将对应物品的图标文件名写入 `preview_icon`。
 - `recipes/recipes.json` 中的 `recipes` 由游戏的 `products` 表生成。
-  仅将 `RECIPE_IDS` 中的配方图标去重后导出到 `recipes/icons/`。
+  配方工具将 `RECIPE_IDS` 中的配方图标和矿场预览图去重后导出到 `items/`。
   同一 `products_multi_quality` 组按最小生产 ID 合并，
   `outputs` 保留每条原始 `product_id`、品质、物品类型、ID、名称和数量。
   无产出的占位行单列在 `skipped_empty_product_rows`。
@@ -243,7 +252,23 @@ gettext 原文的中文名称。`--output` 指定 `recipes/` 和 `buildings/` �
 代码中统一用 `HomeBuilding` 指代已知家园建筑。`HomeBuilding.from_id(20231)` 和
 `HomeBuilding("workshop")` 都返回 `HomeBuilding.WORKSHOP`。界面显示名取自
 `display_name`，交给 gettext 翻译。配置和常用方案只写入 `.value`，它是枚举成员名的小写形式。
-不要随意重命名已有成员。家园订单中从游戏实时读取的多语言来源文字仍按原文匹配。
+不要随意重命名已有成员。
+
+##### 家园订单和背包
+
+- `orders/orders.json` 从 `home_exchange_order`、`home_exchange_item`、
+  `common_item` 和生产表生成，保留订单等级与需求、背包物品 ID、分类、星级、品质、图标和基础生产时间。
+  订单工具复用同版本配方和矿场预览图标，并将其余物品图标补充到 `items/`。
+  更新数据时运行家园订单回归，检查所有中高级需求的产物和图标。
+- `HomeInventory(task).scan()` 从菜单打开背包，返回以常规物品 ID 为键的 `Counter`。
+  未持有的物品查得 0。默认扫描配方、订单、家园出售涉及的可入包物品，以及材料和食材分类（含种子）。
+  传入 ID 集合时只访问相关分类，只对命中格子的数量做批量识别。
+  滚动重叠按 ID 去重，同图的作物和食材按星级或品质条区分，两个相同图标的罗盘通过详情标题区分。
+- 看板每行最多四张，只在第一次读取缺料的中高级订单时识别需求量，用等级、数量和图标确定产物。普通订单只看可提交状态。交单后原位留空，确认总数减少再继续。高级订单缺货时，卡片已显示准确库存，本轮没有交过单即可复用，省去对应分类的扫描。需要制作时才打开背包，最后回看板仅检查可提交按钮，达到计划数量后停止。
+- `ORDER_RECIPES` 从完整的 `RECIPES_BY_ID` 沿订单产物追溯确定性配方。整单预留先扣已有成品和中间物，再计算缺口。木炭在固定用途预留后再分配软木和硬木。只有打开「使用元素石炉转换」且确实需要补矿时，才从选料页核对通用微粒库存。微粒属于货币，不在背包中。
+- 每次运行先调用一次 `HomeDailyTask.claim()`。生产阶段单向查找所需建筑并缓存位置。旧队列只影响可用槽数，不抵扣订单需求。开工后校验本次的新槽位和批量，按生产时间和进度估计领取时间，只领取本次完整批次。背包快照和建筑位置在本轮结束时丢弃。
+
+##### 家园建筑识别与生产
 
 游戏新增建筑时，在 `src/data/home_buildings.py` 补充对应游戏 ID 并重新提取资源。
 提取工具把静态图和每个有效动画帧缩放到 62×56，逐像素保存三个 BGR 通道的总和（uint16）

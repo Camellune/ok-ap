@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QSpinBox
 
 from src.config import config
 from src.data.feature_list import FeatureList
-from src.data.home_buildings import BUILDING_DIR, HomeBuilding
+from src.data.home_buildings import BUILDING_DIR, ITEM_DIR, HomeBuilding
 from src.data.home_production_queue import (
     MAX_REQUESTED_QUANTITY,
     QUEUE_KEY,
@@ -27,7 +27,7 @@ from src.data.home_production_queue import (
     production_row_building,
     production_selection,
 )
-from src.data.home_recipes import HOME_RECIPES, RECIPE_DIR, RECIPES_BY_BUILDING
+from src.data.home_recipes import HOME_RECIPES, RECIPES_BY_BUILDING
 from src.data.lang import get_lang_accessor
 from src.data.page import PageNotFoundError
 from src.gui import production_queue_editor
@@ -101,7 +101,7 @@ class ProductionQueueTests(unittest.TestCase):
             self.assertTrue((BUILDING_DIR / "templates" / key.template.name).is_file())
         for recipe in HOME_RECIPES.values():
             assert recipe.icon is not None
-            self.assertTrue((RECIPE_DIR / "icons" / recipe.icon).is_file())
+            self.assertTrue((ITEM_DIR / recipe.icon).is_file())
         self.queue_config[QUEUE_KEY] = [{"product": ORNAMENT, "maximum": True, "quantity": 3}]
         self.assertEqual(self.task._configured_entries(), [ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 3)])
 

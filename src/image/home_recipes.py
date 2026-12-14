@@ -6,14 +6,14 @@ import cv2
 import numpy as np
 from ok.feature.Box import Box
 
-from src.data.home_buildings import BUILDING_DIR, HomeBuilding
-from src.data.home_recipes import RECIPE_DIR, RECIPES_BY_BUILDING, HomeRecipe
+from src.data.home_buildings import ITEM_DIR, HomeBuilding
+from src.data.home_orders import BACKPACK_ITEMS, ORDER_RECIPES
+from src.data.home_recipes import RECIPES_BY_BUILDING, HomeRecipe
 
 # All dimensions refer to a 1080p game frame, including the transparent margin of the texture.
 RECIPE_GRID = (0.245, 0.155, 0.627, 0.861)
 _DETAIL = (1573, 311, 144)
 _INGREDIENTS = ((1298, 361, 66), (1349, 466, 66))
-_RECIPE_ICONS = RECIPE_DIR / "icons"
 
 
 @lru_cache(maxsize=128)
@@ -58,10 +58,18 @@ def _card_scores(gray, icon, side, *, ignore_center):
     return scores
 
 
+def _recipe_icon(recipe):
+    if recipe.icon:
+        return ITEM_DIR / recipe.icon
+    if HomeBuilding.ELEMENTAL_KILN in recipe.buildings and recipe in ORDER_RECIPES.values():
+        return BACKPACK_ITEMS[recipe.products[0].item.item_id].icon
+    return None
+
+
 def find_recipe_cards(frame, recipe: HomeRecipe, building: HomeBuilding):
-    if not recipe.icon or building not in recipe.buildings:
+    icon = _recipe_icon(recipe)
+    if not icon or building not in recipe.buildings:
         return []
-    icon = _RECIPE_ICONS / recipe.icon
     compact = building.compact_cards
     height, width = frame.shape[:2]
     left, top, right, bottom = RECIPE_GRID
@@ -113,7 +121,7 @@ def _score(area, path):
 
 def matches_collection_preview(frame, icon: str) -> bool:
     """The first item in the collection preview is fixed, unlike the harvest bubble."""
-    return _score(_detail_area(frame, (350, 595, 80)), BUILDING_DIR / "icons" / icon) >= 0.70
+    return _score(_detail_area(frame, (350, 595, 80)), ITEM_DIR / icon) >= 0.70
 
 
 def _distinguish_ingredients(frame, expected: HomeRecipe, other: HomeRecipe):
@@ -124,19 +132,22 @@ def _distinguish_ingredients(frame, expected: HomeRecipe, other: HomeRecipe):
         if not name or not rival or name == rival:
             continue
         area = _detail_area(frame, placement)
-        score = _score(area, _RECIPE_ICONS / name)
-        if score < 0.70 or score < _score(area, _RECIPE_ICONS / rival) + 0.03:
+        score = _score(area, ITEM_DIR / name)
+        if score < 0.70 or score < _score(area, ITEM_DIR / rival) + 0.03:
             return False
         checked = True
     return checked
 
 
 def matches_recipe_detail(frame, expected: HomeRecipe, building: HomeBuilding) -> bool:
+    if building is HomeBuilding.ELEMENTAL_KILN:
+        icon = _recipe_icon(expected)
+        return bool(icon and building in expected.buildings and _score(_detail_area(frame, _DETAIL), icon) >= 0.70)
     choices = RECIPES_BY_BUILDING.get(building, {}).values()
     if not expected.icon or expected not in choices:
         return False
     detail = _detail_area(frame, _DETAIL)
-    score = _score(detail, _RECIPE_ICONS / expected.icon)
+    score = _score(detail, ITEM_DIR / expected.icon)
     if score < 0.70:
         return False
     for other in choices:
@@ -145,6 +156,6 @@ def matches_recipe_detail(frame, expected: HomeRecipe, building: HomeBuilding) -
         if other.icon == expected.icon:
             if not _distinguish_ingredients(frame, expected, other):
                 return False
-        elif other.icon and _score(detail, _RECIPE_ICONS / other.icon) >= score - 0.03:
+        elif other.icon and _score(detail, ITEM_DIR / other.icon) >= score - 0.03:
             return False
     return True

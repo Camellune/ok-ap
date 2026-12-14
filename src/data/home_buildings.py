@@ -8,6 +8,7 @@ from pathlib import Path
 
 HOME_DIR = Path(__file__).resolve().parents[2] / "assets" / "home"
 BUILDING_DIR = HOME_DIR / "buildings"
+ITEM_DIR = HOME_DIR / "items"
 
 
 @cache
