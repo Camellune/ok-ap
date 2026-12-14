@@ -64,6 +64,8 @@ class SeedShopTask(BaseGameTask):
         self.send_key("h", down_time=0.09)
         error = WaitFailedException(self.tr("无法确认进出家园的提示。"))
         for frame in self.loop(time_out=10, raise_if_time_out=error):
+            if frame is None:
+                continue
             confirm = self.find_one(F.confirm_button_2, box=self.box_of_screen(0.565, 0.58, 0.61, 0.65), frame=frame)
             if not confirm:
                 continue
@@ -75,39 +77,59 @@ class SeedShopTask(BaseGameTask):
             # 确认后旧场景的主界面可能仍显示数秒。看到加载页后才能用主界面判断到达。
             loading_error = WaitFailedException(self.tr("进出家园后未检测到加载画面，已停止移动。"))
             for transition in self.loop(time_out=30, raise_if_time_out=loading_error):
-                if self.is_loading_screen(transition):
+                if transition is not None and self.is_loading_screen(transition):
                     break
                 self.sleep(0.1)
             self._wait_arrival_hud()
             return entering
 
     def _open_shop(self):
-        if not self._switch_home():
-            self._switch_home(entering_only=True)
+        for attempt in range(3):
+            if attempt:
+                self.logger.warning(f"自动买种子：未发现小铺交互，重新进入家园，第 {attempt + 1} 次前往小铺")
+            if not self._switch_home():
+                self._switch_home(entering_only=True)
+            self._walk_to_shop()
+            if self._interact():
+                return
+        raise WaitFailedException(self.tr("未找到栗栗花小铺的交互图标。"))
 
-        # 只在第一条交互为商店时按 F，避免选中同一 NPC 的普通对话。
-        error = WaitFailedException(self.tr("未找到栗栗花小铺的交互图标。"))
+    def _walk_to_shop(self):
+        # 限制按住方向键的时间。卡顿时先停步等交互提示，避免跑过头。
         with ExitStack() as keys:
             for key in ("w", "d"):
                 keys.callback(self.send_key_up, key)
                 self.send_key_down(key)
-            for frame in self.loop(time_out=1.8, raise_if_time_out=error):
-                if self.find_one(F.seed_shop_interact, frame=frame, threshold=0.84):
+            for frame in self.loop(time_out=1.8, raise_if_time_out=False):
+                if frame is not None and self.find_one(F.seed_shop_interact, frame=frame, threshold=0.84):
                     break
-        self._interact()
 
-    def _interact(self):
-        # 提示会在角色停稳前出现，此时按 F 可能被游戏忽略。重试前再次检查交互图标。
+    def _interact(self) -> bool:
+        """停稳后复查第一条交互。只有未按过 F 且仍在主界面时才允许重新寻路。"""
         self.sleep(0.35)
-        next_press = 0
-        for frame in self.loop(
-            time_out=10, raise_if_time_out=WaitFailedException(self.tr("未能打开小铺或开启批量购买。"))
-        ):
+        retry_walk_at = self.active_time() + 3
+        next_press = None
+        for frame in self.loop(time_out=10, raise_if_time_out=False):
+            if frame is None:
+                continue
             if self._shop_visible(frame):
-                return
-            if self.active_time() >= next_press and self.find_one(F.seed_shop_interact, frame=frame, threshold=0.84):
+                return True
+            now = self.active_time()
+            if next_press is not None and now < next_press:
+                continue
+            if self.find_one(F.seed_shop_interact, frame=frame, threshold=0.84):
                 self.send_key("f", down_time=0.09)
                 next_press = self.active_time() + 1.5
+            elif (
+                next_press is None
+                and now >= retry_walk_at
+                and self._map_hud(frame)
+                and not self.is_loading_screen(frame)
+            ):
+                return False
+        if next_press is None:
+            raise WaitFailedException(self.tr("未找到栗栗花小铺的交互图标。"))
+        raise WaitFailedException(self.tr("未能打开小铺或开启批量购买。"))
 
     def _shop_visible(self, frame):
         return bool(self.find_one(F.seed_shop_logo, frame=frame, threshold=0.85))

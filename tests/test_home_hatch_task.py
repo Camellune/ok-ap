@@ -49,7 +49,9 @@ class HatchClaimTests(unittest.TestCase):
         self.tick = 0
         self.task.active_time = lambda: self.tick
         self.task.sleep = Mock()
-        self.task.click_box = Mock(side_effect=lambda box, **kw: self.actions.append((self.tick, box.name)))
+        self.task.click_box = self.click_box = Mock(
+            side_effect=lambda box, **kw: self.actions.append((self.tick, box.name))
+        )
         self.task.click = Mock(side_effect=lambda x, y, **kw: self.actions.append((self.tick, (x, y))))
         self.task.send_key = Mock(side_effect=lambda key, **kw: self.actions.append((self.tick, key)))
 
@@ -100,6 +102,48 @@ class HatchClaimTests(unittest.TestCase):
                 self.assertTrue(self.collector._challenge_visible(cv2.resize(self.raid, size)))
                 self.assertFalse(self.collector._challenge_visible(cv2.resize(one_button, size)))
                 self.assertFalse(self.collector._challenge_visible(cv2.resize(self.result, size)))
+
+    def test_waits_for_baskets_after_opening_and_after_returning_from_result(self):
+        self.replay(
+            self.empty,
+            self.empty,
+            self.queue,
+            self.result,
+            self.empty,
+            self.empty,
+            self.empty,
+            self.queue,
+            self.result,
+            *([self.empty] * 4),
+        )
+        self.collector.process_building()
+        self.assertEqual(
+            self.actions,
+            [(3, "home_hatch_collect"), (4, (0.5, 0.93)), (8, "home_hatch_collect"), (9, (0.5, 0.93))],
+        )
+
+    def test_frame_gap_cannot_confirm_empty_queue(self):
+        self.replay(self.empty, self.empty, self.queue, self.result, *([self.empty] * 4))
+        self.task.active_time = lambda: self.tick + (3 if self.tick >= 2 else 0)
+        self.collector.process_building()
+        self.assertEqual(self.actions, [(3, "home_hatch_collect"), (4, (0.5, 0.93))])
+
+    def test_animated_basket_matches_without_clicking_cancel_icons(self):
+        # 实机打开孵化桩 0.27 秒后，篮子还在摆动，1080p 彩色匹配仅约 0.70。
+        queue = cv2.resize(_read("ok_templates/home_hatch_claim.png"), (1920, 1080))
+        queue[540:594, 408:468] = _read("tests/fixtures/home_hatch/animated_basket.png")
+        for size in ((1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)):
+            with self.subTest(size=size):
+                self.task.executor.method.width, self.task.executor.method.height = size
+                self.actions.clear()
+                self.tick = 0
+                empty = cv2.resize(self.empty, size)
+                self.replay(cv2.resize(queue, size), cv2.resize(self.result, size), *([empty] * 4))
+                self.collector.process_building()
+                self.assertEqual(self.actions, [(1, "home_hatch_collect"), (2, (0.5, 0.93))])
+                x, y = self.click_box.call_args.args[0].center()
+                self.assertAlmostEqual(x * 1920 / size[0], 439, delta=3)
+                self.assertAlmostEqual(y * 1080 / size[1], 566, delta=3)
 
     def test_third_claim_recovers_from_raid_and_waits_out_notice(self):
         self.replay(

@@ -34,6 +34,9 @@ class SeedShopTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.features = FeatureSet(debug=False, coco_json="", **config["template_matching"])
+        cls.prompt = read_image(ROOT / "ok_templates/seed_shop_interact.png")
+        cls.walking = cls.prompt.copy()
+        cls.walking[540:600, 1140:1200] = 0
         cls.empty = read_image(ROOT / "ok_templates/seed_shop_list.png")
         cls.batch = read_image(ROOT / "ok_templates/seed_shop_batch.png")
         cls.receipt = paste(np.zeros_like(cls.empty), "receipt", 880, 375)
@@ -134,15 +137,78 @@ class SeedShopTests(unittest.TestCase):
             self.assertFalse(t._switch_home())
             self.assertTrue(t._switch_home(entering_only=True))
 
-    def test_missing_interaction_releases_both_keys(self):
+    def walk_frames(self, *frames):
+        """每次取帧推进半秒，用实际的 loop 覆盖移动和停步后的两个时限。"""
+        stream = iter(frames)
+        self.now = 0.0
+
+        def next_frame():
+            self.now += 0.5
+            return next(stream, self.walking)
+
+        self.task.active_time = lambda: self.now
+        self.task.next_frame = next_frame
+
+    def test_prompt_after_stutter_is_used_without_walking_past_shop(self):
         t = self.task
         t._switch_home = Mock(return_value=True)
-        self.frames(self.empty)
-        with self.assertRaises(WaitFailedException):
+        self.walk_frames(self.walking, None, self.walking, self.walking, None, self.walking, self.prompt, self.empty)
+        events = []
+        self.key_up.side_effect = lambda key: events.append((self.now, key))
+        self.send_key.side_effect = lambda key, **kwargs: events.append((self.now, key))
+        t._open_shop()
+        t._switch_home.assert_called_once_with()
+        self.assertEqual(events, [(2, "d"), (2, "w"), (3.5, "f")])
+
+    def test_missing_prompt_restarts_from_spawn_and_rechecks_before_pressing_f(self):
+        t = self.task
+        t._switch_home = Mock(side_effect=[True, False, True])
+        self.walk_frames(*([self.walking] * 10), self.prompt, self.walking, self.prompt, self.empty)
+        t._open_shop()
+        self.assertEqual(t._switch_home.call_args_list, [call(), call(), call(entering_only=True)])
+        self.assertEqual(self.key_up.call_args_list, [call("d"), call("w")] * 2)
+        self.send_key.assert_called_once_with("f", down_time=0.09)
+
+    def test_missing_interaction_releases_both_keys_and_limits_retries(self):
+        t = self.task
+        t._switch_home = Mock(side_effect=[True, False, True, False, True])
+        self.walk_frames()
+        with self.assertRaisesRegex(WaitFailedException, "未找到栗栗花小铺"):
             t._open_shop()
-        self.assertEqual(self.key_down.call_args_list, [call("w"), call("d")])
-        self.assertEqual(self.key_up.call_args_list, [call("d"), call("w")])
+        self.assertEqual(self.key_down.call_args_list, [call("w"), call("d")] * 3)
+        self.assertEqual(self.key_up.call_args_list, [call("d"), call("w")] * 3)
         self.send_key.assert_not_called()
+
+    def test_no_reentry_after_pressing_f_or_losing_hud(self):
+        for frames, error, expected_keys in [
+            ([self.prompt, self.prompt], "未能打开小铺", [call("f", down_time=0.09)]),
+            ([None] * 25, "未找到栗栗花小铺", []),
+            ([np.zeros_like(self.walking)] * 25, "未找到栗栗花小铺", []),
+        ]:
+            with self.subTest(error=error, missing_frames=frames[0] is None):
+                self.send_key.reset_mock()
+                self.task._switch_home = Mock(return_value=True)
+                self.walk_frames(*frames)
+                with self.assertRaisesRegex(WaitFailedException, error):
+                    self.task._open_shop()
+                self.task._switch_home.assert_called_once_with()
+                self.assertEqual(self.send_key.call_args_list, expected_keys)
+
+    def test_stale_hud_during_loading_does_not_trigger_reentry(self):
+        self.task._switch_home = Mock(return_value=True)
+        self.task.is_loading_screen = Mock(return_value=True)
+        self.walk_frames(*([self.walking] * 11), self.prompt, self.empty)
+        self.task._open_shop()
+        self.task._switch_home.assert_called_once_with()
+        self.send_key.assert_called_once_with("f", down_time=0.09)
+
+    def test_capture_error_releases_keys_without_reentering(self):
+        self.task._switch_home = Mock(return_value=True)
+        self.task.next_frame = Mock(side_effect=RuntimeError("capture failed"))
+        with self.assertRaisesRegex(RuntimeError, "capture failed"):
+            self.task._open_shop()
+        self.assertEqual(self.key_up.call_args_list, [call("d"), call("w")])
+        self.task._switch_home.assert_called_once_with()
 
     def test_all_icons_and_selection_at_both_sizes(self):
         for width, height in ((1920, 1080), (2560, 1440)):
