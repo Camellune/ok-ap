@@ -64,6 +64,18 @@ class StartedBatch:
     started: float
 
 
+def count_idle_slots(task, frame: MatLike) -> int:
+    """生产建筑和孵化桩共用左侧四格队列。"""
+    return len(
+        task.find_feature(
+            FeatureList.home_production_idle,
+            box=task.box_of_screen(*IDLE_SLOT_BOX),
+            frame=frame,
+            limit=QUEUE_CAPACITY,
+        )
+    )
+
+
 class ProductionPanel:
     def __init__(self, nav: BuildingNavigator, building: HomeBuilding):
         if building not in RECIPES_BY_BUILDING and building is not HomeBuilding.ELEMENTAL_KILN:
@@ -79,14 +91,7 @@ class ProductionPanel:
         """统计空位模板的命中数，缺少画面时返回 None。"""
         if frame is None:
             return None
-        return len(
-            self.task.find_feature(
-                FeatureList.home_production_idle,
-                box=self.task.box_of_screen(*IDLE_SLOT_BOX),
-                frame=frame,
-                limit=QUEUE_CAPACITY,
-            )
-        )
+        return count_idle_slots(self.task, frame)
 
     def _require_building(self, frame):
         if not self.on_building(frame):

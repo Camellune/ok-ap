@@ -9,11 +9,12 @@ from src.home.harvest import claim_home
 from src.icons import Icons
 from src.tasks.daily.daily_feature import DailyFeature
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
+from src.tasks.onetime.home_incubate_task import HomeIncubateTask
 from src.tasks.onetime.seed_shop_task import SeedShopTask
 
 
 class HomeDailyTask(BaseGameTask):
-    """家园每日任务：收菜 → 收取孵化 → 回主界面 → 按需买种子。
+    """家园每日任务：收菜 → 领取奇波并按需孵蛋 → 回主界面 → 按需买种子。
 
     独立运行；也可由 ``DailyFeature`` 包装后接入一键日常（日常不继承本类）。
     """
@@ -26,9 +27,10 @@ class HomeDailyTask(BaseGameTask):
     #   1. 本任务面板可编辑（_init_home_daily_config 注册）
     #   2. 被日常执行时经 _sub_task_cfg 读取（多账号覆盖 → 自身配置 → 默认值）
     #   3. 「账号配置」页可按账号覆盖（account_config_tab 收集声明了参数的子任务）
-    sub_task_default_config: dict = {"自动买种子": False}
+    sub_task_default_config: dict = {"自动孵蛋": False, "自动买种子": False}
     # 与 sub_task_default_config 同键的说明文案
     sub_task_config_description: dict = {
+        "自动孵蛋": "领取奇波后消耗星结卡孵蛋。是否孵化带特殊标志的蛋可在「自动孵蛋」任务中设置。",
         "自动买种子": "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。",
     }
     # 运行时由 DailyFeature 注入：宿主的账号覆盖查询 fn(config_name) -> dict。
@@ -74,8 +76,11 @@ class HomeDailyTask(BaseGameTask):
         # 收菜
         claim_home(self)
 
-        # 收取孵化完成的奇波
-        if DailyFeature(self, HomeHatchTask, switch_key="自动孵化").run() is False:
+        # 自动孵蛋在同一次遍历中先领取再补蛋，不重复打开建筑。
+        if self._sub_task_cfg("自动孵蛋") is True:
+            if DailyFeature(self, HomeIncubateTask, switch_key="自动孵蛋").run() is False:
+                raise RuntimeError(self.tr("未找到自动孵蛋任务"))
+        elif DailyFeature(self, HomeHatchTask, switch_key="自动孵化").run() is False:
             raise RuntimeError("未找到自动孵化任务")
 
         # 子任务不会执行独立启动时的归位检查，按 H 进家园前必须先回到主界面。

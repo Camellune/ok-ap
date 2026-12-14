@@ -119,8 +119,38 @@ msgstr "Home Daily"
 msgid "完成家园每日任务"
 msgstr "Complete home daily tasks"
 
-msgid "收菜并领取已孵化的奇波。可在「家园每日」中开启自动买种子。"
-msgstr "Harvest crops and collect hatched Kibo. You can enable seed purchases in Home Daily."
+msgid "收菜并领取已孵化的奇波。可在「家园每日」中开启自动孵蛋和自动买种子。"
+msgstr "Harvest crops and collect hatched Kibo. You can enable automatic egg hatching and seed purchases in Home Daily."
+
+msgid "自动孵蛋"
+msgstr "Auto Hatch Eggs"
+
+msgid "逐桩领取已孵化的奇波，按列表顺序用星结卡孵蛋，跳过已在孵化或排队的蛋。"
+msgstr "Collect hatched Kibo at each station, then use Starbond Cards to hatch eggs in list order. Skip eggs already incubating or queued."
+
+msgid "孵化带特殊标志的蛋"
+msgstr "Hatch eggs with a special mark"
+
+msgid "关闭时跳过右上角带特殊标志的奇波蛋。开启后按列表顺序一起孵化。"
+msgstr "When off, skip Kibo eggs with a special mark in the upper-right corner. When on, include them in list order."
+
+msgid "领取奇波后消耗星结卡孵蛋。是否孵化带特殊标志的蛋可在「自动孵蛋」任务中设置。"
+msgstr "Use Starbond Cards to hatch eggs after collecting Kibo. Choose whether to include marked eggs in Auto Hatch Eggs."
+
+msgid "未找到自动孵蛋任务"
+msgstr "Could not find the Auto Hatch Eggs task."
+
+msgid "本次放入的奇波蛋"
+msgstr "Kibo eggs added"
+
+msgid "无法确认孵化桩的空位。"
+msgstr "Could not verify the free slots at the hatch station."
+
+msgid "未能确认选中的奇波蛋可以孵化。"
+msgstr "Could not verify that the selected Kibo egg is available for hatching."
+
+msgid "未能确认孵化已开始，已停止放入奇波蛋。"
+msgstr "Could not verify that incubation started. No more Kibo eggs will be added."
 
 msgid "在「自动买种子」任务中勾选种子。每种买到当日上限，未勾选时跳过。"
 msgstr "Select seeds in the “Buy seeds” task. Each selected seed is bought up to its daily limit. If none are selected, the shop is skipped."

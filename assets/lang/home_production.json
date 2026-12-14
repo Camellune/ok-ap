@@ -1,4 +1,44 @@
 {
+  "start_hatching": {
+    "zh_CN": {
+      "pattern": "^开始孵化$"
+    },
+    "zh_TW": {
+      "pattern": "^開始孵化$"
+    },
+    "en_US": {
+      "pattern": "(?i)^(?:start)?(?:hatch(?:ing)?|incubat(?:e|ion))$"
+    },
+    "ja_JP": {
+      "pattern": "^(?:孵化|ふ化)(?:を?開始|する)?$"
+    },
+    "ko_KR": {
+      "pattern": "^부화(?:시작|하기)?$"
+    },
+    "es_ES": {
+      "pattern": "(?i)^(?:iniciar)?(?:incubar|incubaci[oó]n|eclosionar)$"
+    }
+  },
+  "hatch_card_prompt": {
+    "zh_CN": {
+      "pattern": "(?=.*星结卡)(?=.*孵化)(?=.*消耗)"
+    },
+    "zh_TW": {
+      "pattern": "(?=.*星結卡)(?=.*孵化)(?=.*消耗)"
+    },
+    "en_US": {
+      "pattern": "(?i)(?=.*star(?:bond|link)card)(?=.*(?:hatch|incubat))(?=.*(?:use|spend|consum|cost))"
+    },
+    "ja_JP": {
+      "pattern": "(?=.*星[結絆]カード)(?=.*(?:孵化|ふ化))(?=.*(?:消費|使用))"
+    },
+    "ko_KR": {
+      "pattern": "(?=.*(?:별인연|성결)카드)(?=.*부화)(?=.*(?:소모|사용))"
+    },
+    "es_ES": {
+      "pattern": "(?i)(?=.*v[ií]nculoestelar)(?=.*(?:incub|eclosion))(?=.*(?:usar|gast|consum|utiliz))"
+    }
+  },
   "prefer_low_quality": {
     "zh_CN": {
       "pattern": "(?:优先低品质食材|优先低星(?:级)?食材)"

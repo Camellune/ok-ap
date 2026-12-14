@@ -122,6 +122,12 @@ class HomeOrderModule(_LangModuleBaseT):
 class HomeProductionModule(_LangModuleBaseT):
     """home_production — OCR 语言节点（值取自 zh_CN）"""
 
+    start_hatching: re.Pattern[str]
+    """^开始孵化$"""
+
+    hatch_card_prompt: re.Pattern[str]
+    """(?=.*星结卡)(?=.*孵化)(?=.*消耗)"""
+
     prefer_low_quality: re.Pattern[str]
     """(?:优先低品质食材|优先低星(?:级)?食材)"""
 

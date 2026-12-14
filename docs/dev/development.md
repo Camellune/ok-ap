@@ -57,6 +57,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/image/home_items.py` | 家园物品纹理缓存、图标匹配、矿场预览图和画面缩放 |
 | `src/image/home_recipes.py` | 生产卡片、已选产物、同图配方的原料、选料弹窗和缺料红字的单帧识别 |
 | `src/image/home_inventory.py`、`src/image/home_order_board.py` | 背包格子与物品、订单行与卡片的单帧识别 |
+| `src/image/home_hatch.py` | 孵化桩的蛋格位置、特殊标志、占用与选中状态、滚动条和星结卡用量区域 |
 | `src/data/lang/` | `assets/lang/*.json` 的读取器 |
 | `ok_templates/` | 内置模板页截取的完整游戏画面和源标注 `coco_annotations.json` |
 | `assets/templates/` | 随应用发布的拆分模板，每个 PNG 保存一个标注区域 |
@@ -301,8 +302,10 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 测试期间不会下载资源。缺少缓存时，依赖原始帧的用例会跳过，先运行上面的国服提取命令即可补齐。
 实机截图、遮挡物干扰和模板完整性测试始终使用仓库中的资源。
 
-家园的 `Page` 导航只保留家园主页和订单。自动孵化、家园订单和生产队列共用 `BuildingNavigator`
-进入建筑管理。从家园主页点击管理按钮，已在列表时直接扫描，停在生产详情时按一次返回。
+家园的 `Page` 导航只保留家园主页和订单。
+领取已孵化的奇波、自动孵蛋、家园订单和生产队列
+都通过 `BuildingNavigator` 进入建筑管理。
+从家园主页点击管理按钮，已在列表时直接扫描，停在生产详情时按一次返回。
 详情面板尚未完全消失时，列表页签可能已经出现。等卡片间的纸面露出后再识别和点击。
 列表按列定位，根据可见区域核对局部明暗和颜色，避免奇波和收获图标主导结果。
 普通生产、装备制作和采集的详情页分别有自己的建筑位置。
