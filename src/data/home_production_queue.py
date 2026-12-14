@@ -109,6 +109,15 @@ class InvalidProductionQueue(ValueError):
         self.field = field
         self.position = position
 
+    def message(self, tr) -> str:
+        if self.field == "queue":
+            return tr("请先选择家园配方并填写数量。")
+        if self.field == "building":
+            return tr("请为队列第 {number} 项选择建筑。").format(number=self.position)
+        if self.field == "recipe":
+            return tr("请为队列第 {number} 项选择配方。").format(number=self.position)
+        return tr("生产队列含有无效的配方或数量。")
+
 
 def parse_production_queue(rows) -> list[ProductionEntry]:
     if not isinstance(rows, list) or not rows:

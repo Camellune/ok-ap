@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from src.data.home_orders import BACKPACK_ITEMS, ORDER_DEMANDS
-from src.image.home_recipes import _detail_area, _score
+from src.image.home_items import detail_area, item_score
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,9 +25,9 @@ class Card:
 
     def identify(self, frame, total):
         # Demand disambiguates lookalike products. Never guess from a number alone.
-        area = _detail_area(frame, (self.x, self.y + 141, 54))
+        area = detail_area(frame, (self.x, self.y + 141, 54))
         scores = sorted(
-            ((_score(area, BACKPACK_ITEMS[i].icon), i) for i in ORDER_DEMANDS.get((self.tier, total), ())),
+            ((item_score(area, BACKPACK_ITEMS[i].icon), i) for i in ORDER_DEMANDS.get((self.tier, total), ())),
             reverse=True,
         )
         if scores and scores[0][0] >= 0.48 and (len(scores) == 1 or scores[0][0] - scores[1][0] >= 0.07):

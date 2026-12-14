@@ -10,8 +10,8 @@ from ok.feature.FeatureSet import FeatureSet
 from src.config import config
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_main
-from src.tasks.onetime.home_building_task import HomeBuildingTask
-from src.tasks.onetime.home_hatch_task import HatchClaimFailed, HomeHatchTask
+from src.home.hatch import HatchClaimFailed, HatchCollector
+from src.tasks.onetime.home_hatch_task import HomeHatchTask
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -44,6 +44,7 @@ class HatchClaimTests(unittest.TestCase):
         executor.method.width, executor.method.height = 1280, 720
         executor.device_manager.supported_ratio = 16 / 9
         self.task = HomeHatchTask(executor, Mock(tr=str))
+        self.collector = HatchCollector(self.task)
         self.actions = []
         self.tick = 0
         self.task.active_time = lambda: self.tick
@@ -66,17 +67,17 @@ class HatchClaimTests(unittest.TestCase):
         home = cv2.resize(_read("ok_templates/screenshot_20261127_220754.png"), (1280, 720))
         self.replay(home, self.grid, self.transition, self.queue, self.grid, self.grid)
         task = self.task
-        task.MAX_BUILDINGS = 1
+        self.collector.MAX_BUILDINGS = 1
         task.executor.exit_event.is_set.return_value = False
         task.executor.wait_until_settle_time = 0
         task.ui_ensure = Mock(return_value=True)
         task.wait_click_feature = Mock()
-        task.process_building = Mock()
-        task.run()
+        self.collector.process_building = Mock()
+        self.collector.run()
         task.wait_click_feature.assert_called_once_with(
             FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=0
         )
-        task.process_building.assert_called_once_with()
+        self.collector.process_building.assert_called_once_with()
         self.assertEqual(self.actions, [(2, "hatch_station"), (4, "esc"), (6, "esc")])
         self.assertEqual(task.ui_ensure.call_args_list, [call(page_home), call(page_main)])
 
@@ -84,7 +85,7 @@ class HatchClaimTests(unittest.TestCase):
         self.replay(None, *([self.transition] * 4))
         self.task.ui_ensure = Mock()
         with self.assertRaises(WaitFailedException):
-            self.task._close_building()
+            self.collector.nav.close()
         self.assertEqual(self.actions, [(0, "esc")])
         self.task.ui_ensure.assert_not_called()
 
@@ -94,11 +95,11 @@ class HatchClaimTests(unittest.TestCase):
         for size in ((1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)):
             with self.subTest(size=size):
                 self.task.executor.method.width, self.task.executor.method.height = size
-                self.assertTrue(self.task._notice_visible(cv2.resize(self.notice, size)))
-                self.assertFalse(self.task._notice_visible(cv2.resize(self.queue, size)))
-                self.assertTrue(self.task._challenge_visible(cv2.resize(self.raid, size)))
-                self.assertFalse(self.task._challenge_visible(cv2.resize(one_button, size)))
-                self.assertFalse(self.task._challenge_visible(cv2.resize(self.result, size)))
+                self.assertTrue(self.collector._notice_visible(cv2.resize(self.notice, size)))
+                self.assertFalse(self.collector._notice_visible(cv2.resize(self.queue, size)))
+                self.assertTrue(self.collector._challenge_visible(cv2.resize(self.raid, size)))
+                self.assertFalse(self.collector._challenge_visible(cv2.resize(one_button, size)))
+                self.assertFalse(self.collector._challenge_visible(cv2.resize(self.result, size)))
 
     def test_third_claim_recovers_from_raid_and_waits_out_notice(self):
         self.replay(
@@ -122,7 +123,7 @@ class HatchClaimTests(unittest.TestCase):
             self.empty,
             self.empty,
         )
-        self.task.process_building()
+        self.collector.process_building()
         self.assertEqual(
             self.actions,
             [
@@ -141,13 +142,13 @@ class HatchClaimTests(unittest.TestCase):
         notice = self.notice.copy()
         notice[:, 272:] = self.queue[:, 272:]
         self.replay(*([self.notice] * 15), notice, self.queue, self.result, *([self.empty] * 4))
-        self.task.process_building()
+        self.collector.process_building()
         self.assertEqual(self.actions, [(17, "home_hatch_collect"), (18, (0.5, 0.93))])
 
     def test_persistent_notice_cannot_extend_claim_indefinitely(self):
         self.replay(*([self.notice] * 45))
         with self.assertRaises(HatchClaimFailed):
-            self.task.process_building()
+            self.collector.process_building()
         self.assertEqual(self.actions, [])
 
     def test_no_result_limits_retries_to_same_slot_and_preserves_timeout(self):
@@ -155,7 +156,7 @@ class HatchClaimTests(unittest.TestCase):
         other_slot[421:462, 273:312] = self.queue[355:396, 273:312]
         self.replay(self.queue, other_slot, *([self.queue] * 12))
         with self.assertRaises(HatchClaimFailed):
-            self.task.process_building()
+            self.collector.process_building()
         self.assertEqual(
             self.actions, [(1, "home_hatch_collect"), (3, "home_hatch_collect"), (4, "home_hatch_collect")]
         )
@@ -174,29 +175,29 @@ class HatchClaimTests(unittest.TestCase):
             self.empty,
             self.empty,
         )
-        self.task.process_building()
+        self.collector.process_building()
         self.assertEqual(self.actions, [(1, "home_hatch_collect"), (4, "home_hatch_collect"), (5, (0.5, 0.93))])
 
     def test_claim_stops_after_four(self):
         self.replay(*([self.queue, self.result, self.queue] * 4))
-        self.task.process_building()
+        self.collector.process_building()
         self.assertEqual([action for _, action in self.actions], ["home_hatch_collect", (0.5, 0.93)] * 4)
 
     def test_unconfirmed_claim_does_not_count_as_empty_or_spam_escape(self):
         self.replay(self.queue, *([self.empty] * 4), *([self.raid] * 45))
         with self.assertRaises(HatchClaimFailed):
-            self.task.process_building()
+            self.collector.process_building()
         self.assertEqual(self.actions, [(1, "home_hatch_collect"), (6, "esc")])
 
     def test_exit_to_grid_discards_old_positions_and_rescans_only_once(self):
         self.task.ui_ensure = Mock(return_value=True)
         self.task.wait_click_feature = Mock()
-        self.task.wait_building_open = Mock()
-        self.task._find_row_buildings = Mock(return_value={(0, 0): Box(30, 30, 50, 50)})
+        self.collector.nav.open = Mock()
+        self.collector.nav.cards = Mock(return_value={(0, 0): Box(30, 30, 50, 50)})
         self.replay(*([self.grid, self.queue, self.raid, self.grid] * 2))
         with self.assertRaises(HatchClaimFailed):
-            self.task.run()
-        self.assertEqual(self.task._find_row_buildings.call_count, 2)
+            self.collector.run()
+        self.assertEqual(self.collector.nav.cards.call_count, 2)
         self.task.ui_ensure.assert_not_called()
         self.task.wait_click_feature.assert_not_called()
         self.assertEqual(self.actions, [(2, "home_hatch_collect"), (3, "esc"), (6, "home_hatch_collect"), (7, "esc")])
@@ -211,36 +212,40 @@ class HomeHatchTaskTest(unittest.TestCase):
         frame[280:720, 240:700] = frame[690:1130, 1166:1626]
         frame[690:1130, 240:700] = frame[690:1130, 1166:1626]
         task.loop = Mock(return_value=[frame])
-        result = task._find_row_buildings()
+        collector = HatchCollector(task)
+        result = collector.nav.cards(collector.building)
         self.assertEqual(set(result), {(0, 0), (1, 0), (1, 2)})
         self.assertAlmostEqual(result[1, 2].center()[0], 1330, delta=6)
 
     def test_stops_mid_batch_at_building_limit(self):
-        task = MagicMock()
-        task.MAX_SCROLLS = 5
-        task.MAX_BUILDINGS = 3
-        task._find_row_buildings.side_effect = [
+        collector = HatchCollector(Mock())
+        collector.nav = MagicMock(MAX_SCROLLS=5)
+        collector.nav.cards.side_effect = [
             {(0, 0): "first"},
             {(0, 0): "skip", (1, 0): "third", (1, 2): "second"},
         ]
-        task._scroll_to_next_row_at_end.return_value = False
+        collector.nav.scroll.return_value = False
+        collector.process_building = Mock()
 
-        HomeBuildingTask.run(task)
+        collector.run()
 
-        self.assertEqual(task._visit_building.call_args_list, [call("first"), call("second"), call("third")])
-        task._scroll_to_next_row_at_end.assert_called_once_with()
+        self.assertEqual(
+            collector.nav.open.call_args_list,
+            [call(collector.building, spot, retry=True) for spot in ("first", "second", "third")],
+        )
+        self.assertEqual(collector.process_building.call_count, 3)
+        collector.nav.scroll.assert_called_once_with(down=True)
 
     def test_does_not_rescan_when_scroll_stops(self):
-        task = MagicMock()
-        task.MAX_SCROLLS = 5
-        task.MAX_BUILDINGS = 3
-        task._find_row_buildings.return_value = {}
-        task._scroll_to_next_row_at_end.return_value = True
+        collector = HatchCollector(Mock())
+        collector.nav = MagicMock(MAX_SCROLLS=5)
+        collector.nav.cards.return_value = {}
+        collector.nav.scroll.return_value = True
 
-        HomeBuildingTask.run(task)
+        collector.run()
 
-        task._find_row_buildings.assert_called_once_with()
-        task._visit_building.assert_not_called()
+        collector.nav.cards.assert_called_once_with(collector.building)
+        collector.nav.open.assert_not_called()
 
 
 if __name__ == "__main__":

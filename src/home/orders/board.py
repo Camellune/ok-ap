@@ -1,22 +1,28 @@
 """Read each board row once. Submitted cards leave holes until the board is reopened."""
 
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import cv2
 
 from src.data.page import page_home_order
-from src.image.home_inventory import reference_frame
+from src.home.orders.planner import Order
+from src.home.reading import HomeReadError, clean, ratio, recognize
+from src.image.home_items import reference_frame
 from src.image.home_order_board import board_row
-from src.tasks.home_orders.interface import OrderReadError, clean, ratio
-from src.tasks.home_orders.inventory import recognize
-from src.tasks.home_orders.planner import Order
+
+
+@dataclass(slots=True)
+class BoardScan:
+    orders: list[Order]
+    known_stock: dict[int, int]
+    submitted: int
 
 
 class OrderBoard:
     def __init__(self, task):
         self.task = task
-        self.submitted = 0
-        self.pending_stock = {}
 
     def _count(self, frame):
         (text,) = recognize(self.task, [frame[95:124, 1256:1330]])
@@ -37,7 +43,7 @@ class OrderBoard:
             if count is not None and (expected is None or count == expected):
                 return count
             self.task.sleep(0.12)
-        raise OrderReadError(f"Could not confirm order count (expected {expected})")
+        raise HomeReadError(f"Could not confirm order count (expected {expected})")
 
     def _row(self, row, size, previous_y=None):
         previous = None
@@ -59,9 +65,9 @@ class OrderBoard:
                     return image, cards
                 previous = sample.copy()
             self.task.sleep(0.04)
-        raise OrderReadError(f"Could not verify order row {row + 1} ({size} cards)")
+        raise HomeReadError(f"Could not verify order row {row + 1} ({size} cards)")
 
-    def _orders(self, frame, cards):
+    def _orders(self, frame, cards, known_stock):
         targets = [card for card in cards if card.tier > 1 and not card.ready]
         labels = recognize(self.task, [card.quantity(frame) for card in targets])
         for card, text in zip(targets, labels, strict=True):
@@ -75,48 +81,51 @@ class OrderBoard:
                 # A shortage is uncapped. Advanced products have no other uses in the
                 # order graph, so their stock is already known without a second tab.
                 if card.tier == 3:
-                    self.pending_stock[item] = int(amount[0])
+                    known_stock[item] = int(amount[0])
                 yield Order(item, amount[1])
                 continue
-            raise OrderReadError(f"Unknown tier {card.tier} order at {card.x}, {card.y}: {text!r}")
+            raise HomeReadError(f"Unknown tier {card.tier} order at {card.x}, {card.y}: {text!r}")
 
-    def scan(self, *, ordinary=False, deliver_only=False, limit=None):
+    def scan(
+        self, *, ordinary=False, deliver_limit: int | None = None, on_submit: Callable[[int], None] | None = None
+    ) -> BoardScan:
         """Directly submit enabled cards. After production only button states are needed."""
+        if deliver_limit is not None and deliver_limit <= 0:
+            return BoardScan([], {}, 0)
         if not self.task.ui_ensure(page_home_order):
-            raise OrderReadError("Could not open the order board")
+            raise HomeReadError("Could not open the order board")
         initial = remaining = self._wait_count()
         orders = []
         previous_y = None
-        self.pending_stock.clear()
+        known_stock = {}
         for offset in range(0, initial, 4):
             if offset:
                 self.task.scroll_relative(0.665, 0.5, -15, after_sleep=0.22)
             image, cards = self._row(offset // 4, min(4, initial - offset), previous_y)
             previous_y = cards[0].y
-            if not deliver_only:
-                orders.extend(self._orders(image, cards))
+            if deliver_limit is None:
+                orders.extend(self._orders(image, cards, known_stock))
             for card in cards:
                 if not card.ready or (card.tier == 1 and not ordinary):
                     continue
                 # Another delivery in the row can spend the same stack.
                 current = self.task.next_frame()
                 if current is None or not self.task._ui_page_appear_in_frame(page_home_order, current):
-                    raise OrderReadError("Left the order board before delivery")
+                    raise HomeReadError("Left the order board before delivery")
                 visible = board_row(reference_frame(current))
                 if not any(
                     c.x == card.x and abs(c.y - card.y) <= 3 and c.tier == card.tier and c.ready for c in visible
                 ):
-                    if card.tier > 1 and not deliver_only:
+                    if card.tier > 1 and deliver_limit is None:
                         updated = [c for c in visible if c.x == card.x and c.tier == card.tier and not c.ready]
-                        orders.extend(self._orders(reference_frame(current), updated))
+                        orders.extend(self._orders(reference_frame(current), updated, known_stock))
                     continue
                 self.task.click(*card.button, after_sleep=0.8)
                 remaining = self._wait_count(remaining - 1)
-                self.submitted += 1
-                self.task.info_set(self.task.tr("已提交订单"), self.submitted)
-                if deliver_only and limit and initial - remaining >= limit:
-                    return []
-        if remaining != initial:
-            # Any submission may have spent stock observed earlier in the same sweep.
-            self.pending_stock.clear()
-        return orders
+                if on_submit is not None:
+                    on_submit(initial - remaining)
+                if deliver_limit is not None and initial - remaining >= deliver_limit:
+                    return BoardScan([], {}, initial - remaining)
+
+        # A delivery can spend material previously observed during this sweep.
+        return BoardScan(orders, known_stock if remaining == initial else {}, initial - remaining)

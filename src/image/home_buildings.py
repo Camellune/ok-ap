@@ -12,6 +12,7 @@ import numpy as np
 from ok.feature.Box import Box
 
 from src.data.home_buildings import BUILDING_DIR, BuildingTemplate, HomeBuilding
+from src.image.home_items import matches_collection_preview
 
 # The UI stretches a 112 x 112 animation cell horizontally. Coordinates are at 1080p.
 _WIDTH, _HEIGHT = 124, 112
@@ -210,8 +211,6 @@ def matches_building_detail(frame, building: HomeBuilding) -> bool:
         if not any(_matches(frame, building, 322, 278, 540, 454)):
             return False
         if icon := building.preview_icon:
-            from src.image.home_recipes import matches_collection_preview
-
             return matches_collection_preview(frame, icon)
         return True
     return any(_matches(frame, building, 224, 332, 416, 490))

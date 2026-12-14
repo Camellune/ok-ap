@@ -18,7 +18,7 @@ from src.data.home_recipes import (
     Product,
 )
 from src.image.home_recipes import find_recipe_cards, matches_recipe_detail
-from tests.test_home_order_task import fixture_frame
+from tests.test_home_fixtures import fixture_frame
 
 ROOT = Path(__file__).resolve().parents[1]
 

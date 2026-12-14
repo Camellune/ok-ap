@@ -17,15 +17,16 @@ from src.core.user_data import PRODUCTION_PLANS_FILE
 from src.data.home_buildings import HomeBuilding
 from src.data.home_production_queue import (
     MAX_REQUESTED_QUANTITY,
+    InvalidProductionQueue,
     empty_production_row,
     migrate_production_rows,
+    parse_production_queue,
     production_row_building,
     production_row_recipe_key,
     production_selection,
 )
 from src.data.home_recipes import HOME_RECIPES, RECIPES_BY_BUILDING
 from src.gui.queue_plan_dialogs import choose_plan_name, confirm_overwrite
-from src.tasks.home_orders.interface import OrderReadError
 
 QUANTITY_STYLE = (
     f"QSpinBox, QLineEdit {{ font-family: {MONO_FONT_FAMILY}; font-size: 16px; font-weight: 600; }}"
@@ -262,7 +263,7 @@ class ProductionQueueEditor(ConfigEditor):
             if saving:
                 if self._adding_row:
                     rows.append(empty_production_row())
-                self.task.production_entries(rows)
+                parse_production_queue(rows)
             names = queue_plans.plan_names(self.plans_file)
             if not saving and not names:
                 self._show_message(_tr("尚未保存生产方案。"))
@@ -274,8 +275,8 @@ class ProductionQueueEditor(ConfigEditor):
                 self._save_plan(name, rows)
             else:
                 self._load_plan(name)
-        except OrderReadError as exc:
-            self._show_message(str(exc))
+        except InvalidProductionQueue as exc:
+            self._show_message(exc.message(_tr))
         except ValueError:
             self._show_message(_tr("生产方案格式有误，请检查 {path}。").format(path=self.plans_file))
         except (OSError, KeyError) as exc:
@@ -295,8 +296,8 @@ class ProductionQueueEditor(ConfigEditor):
             raise ValueError("Invalid production plan")
         rows = migrate_production_rows(plan.get("queue"))
         try:
-            self.task.production_entries(rows)
-        except OrderReadError as exc:
+            parse_production_queue(rows)
+        except InvalidProductionQueue as exc:
             raise ValueError("Invalid production plan") from exc
         repeat_key = self.task.repeat_config_key
         self.config.update({self.key: rows, repeat_key: repeat})

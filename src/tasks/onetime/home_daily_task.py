@@ -4,10 +4,9 @@ from ok import TaskDisabledException
 
 from src.core.account_override_mixin import AccountOverrideMixin
 from src.core.base_game_task import BaseGameTask
-from src.data.feature_list import FeatureList
-from src.data.page import page_home, page_main
+from src.data.page import page_main
+from src.home.harvest import claim_home
 from src.icons import Icons
-from src.image.frame_processes import local_contrast_map
 from src.tasks.daily.daily_feature import DailyFeature
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
 from src.tasks.onetime.seed_shop_task import SeedShopTask
@@ -70,81 +69,10 @@ class HomeDailyTask(BaseGameTask):
                 return AccountOverrideMixin._coerce_override_value(base, overrides.get(key))
         return self.config.get(key, declared_default)
 
-    def _find_levelup_popup(self, frame):
-        """以经验条缎带的左折角识别升级弹窗，避开与收获页共用的变色徽章。"""
-        name = self.get_feature_by_resolution(FeatureList.home_levelup_popup)
-        templates = self.executor.feature_set
-        feature = templates.get_feature_by_name(frame, name)
-        if feature is None:
-            return None
-        return self.find_one(
-            name,
-            frame=frame,
-            box=templates.get_box_by_name(frame, name).scale(1.5),
-            template=local_contrast_map(feature.mat),
-            frame_processor=local_contrast_map,
-            threshold=0.70,
-        )
-
-    _CLAIM_FEATURES = (
-        FeatureList.home_building_claim,
-        FeatureList.home_ranch_claim,
-    )
-    _CLAIM_RESULT_TIMEOUT = 5.0
-
-    def claim(self):
-        frame = self.next_frame()
-        if not self._find_levelup_popup(frame):
-            # 建筑管理列表不在页面导航中，收菜前先退出列表。
-            if frame is not None and self.find_one(FeatureList.home_building_check, frame=frame):
-                self.send_key("esc", after_sleep=0)
-            self.ui_ensure(page_home)
-
-        attempted = set()
-        waiting_for_result = False
-        home_since = None
-        for frame in self.loop(10 + len(self._CLAIM_FEATURES) * self._CLAIM_RESULT_TIMEOUT):
-            if frame is None:
-                home_since = None
-                continue
-
-            if self._find_levelup_popup(frame):
-                self.click(self.safe_box)
-            elif close := self.find_one(FeatureList.home_claim_cross, frame=frame):
-                self.click(close)
-                waiting_for_result = False
-            elif not self.find_one(FeatureList.home_kibo_manage, frame=frame):
-                home_since = None
-                continue
-            else:
-                now = self.active_time()
-                if home_since is None:
-                    home_since = now
-                home_elapsed = now - home_since
-                # 过场和升级弹窗都不代表已收获。仅当家园持续可见且一直没有结果时才跳过该位置。
-                if waiting_for_result and home_elapsed < self._CLAIM_RESULT_TIMEOUT:
-                    continue
-
-                for feature in self._CLAIM_FEATURES:
-                    if feature in attempted:
-                        continue
-                    if target := self.find_one(feature, frame=frame):
-                        self.click(target)
-                        attempted.add(feature)
-                        waiting_for_result = True
-                        break
-                else:
-                    if home_elapsed >= 1:
-                        return
-                    continue
-
-            self.sleep(0.1)
-            home_since = None
-
     def run_home_daily(self):
         """家园每日完整流程，独立运行与被日常执行共用。"""
         # 收菜
-        self.claim()
+        claim_home(self)
 
         # 收取孵化完成的奇波
         if DailyFeature(self, HomeHatchTask, switch_key="自动孵化").run() is False:

@@ -5,29 +5,30 @@ from dataclasses import replace
 
 from src.data.home_buildings import HomeBuilding
 from src.data.page import page_home
-from src.image.home_buildings import find_building_cards
-from src.tasks.home_orders.planner import PARTICLES, plan_orders
-from src.tasks.home_orders.workshop import OrderWorkshop
+from src.home.buildings import BuildingNavigator
+from src.home.orders.planner import PARTICLES, plan_orders
+from src.home.orders.workshop import OrderWorkshop
+from src.home.production import ProductionPanel
 
 
 class OrderProduction:
     def __init__(self, task):
         self.task = task
+        self.nav = BuildingNavigator(task)
         self.locations = defaultdict(list)
         self.page = 0
         self.current = None
 
     def _index(self, jobs):
         needed = {b for job in jobs for b in job.recipe.buildings}
-        search = OrderWorkshop(self.task, next(iter(needed)))
-        search._return_to_building_list()
-        for page in range(search.MAX_SCROLLS):
-            if page and search._scroll_building_list(down=True):
+        self.nav.ensure_list()
+        for page in range(self.nav.MAX_SCROLLS):
+            if page and self.nav.scroll(down=True):
                 break
             self.page = page
-            frame = search._building_list_frame()
+            frame = self.nav.list_frame()
             for building in needed:
-                for target in find_building_cards(frame, building).values():
+                for target in self.nav.cards(building, frame).values():
                     self.locations[building].append((page, target))
             if all(any(b in self.locations for b in j.recipe.buildings) for j in jobs):
                 break
@@ -35,27 +36,19 @@ class OrderProduction:
 
     def _close(self):
         if self.current:
-            self.current._close_building()
+            self.nav.close()
             self.current = None
 
     def _open(self, building):
         if self.current and self.current.building == building:
             return self.current
         self._close()
-        worker = OrderWorkshop(self.task, building)
         page, target = self.locations[building][0]
-        if page < self.page:
-            # The final scroll is clamped, so an inverse wheel delta is not reliable.
-            worker.scroll_relative(0.5, 0.5, 100, after_sleep=0.25)
-            self.page = 0
-        if page > self.page:
-            worker.scroll_relative(0.5, 0.5, -18 * (page - self.page), after_sleep=0.28)
-            self.page = page
-        worker._building_list_frame()
-        worker.click_box(target, after_sleep=0)
-        worker.wait_building_open()
-        self.current = worker
-        return worker
+        self.nav.seek(self.page, page)
+        self.page = page
+        self.nav.open(building, target)
+        self.current = OrderWorkshop(ProductionPanel(self.nav, building))
+        return self.current
 
     def prepare(self, orders, stock, kiln):
         # Only probe the currency picker when an otherwise feasible plan needs ore.

@@ -6,20 +6,11 @@ import cv2
 
 from src.data.home_orders import BACKPACK_ITEMS
 from src.data.page import page_menu
-from src.image.home_inventory import TABS, active_tab, backpack_tab, grid, reference_frame
-from src.tasks.home_orders.interface import OrderReadError, clean, item_name
+from src.home.reading import HomeReadError, item_name, recognize
+from src.image.home_inventory import TABS, active_tab, backpack_tab, grid
+from src.image.home_items import reference_frame
 
 COMPASS_NAMES = {1830001: "praise_compass", 1830002: "fertility_compass"}
-
-
-def recognize(task, strips):
-    """The locations are known, so skip the text detector and batch the recognizer."""
-    if not strips:
-        return []
-    engine = task.executor.ocr_lib()
-    if hasattr(engine, "text_recognizer"):
-        return [clean(text) if score >= 0.80 else "" for text, score in engine.text_recognizer(strips)]
-    return [clean("".join(box.name for box in task.ocr(0, 0, 1, 1, frame=strip))) for strip in strips]
 
 
 class HomeInventory:
@@ -41,7 +32,7 @@ class HomeInventory:
                         return image
                     previous = sample.copy()
                     self.task.sleep(0.035)
-        raise OrderReadError(f"Backpack tab did not open: {tab}")
+        raise HomeReadError(f"Backpack tab did not open: {tab}")
 
     def _select(self, tab, current):
         x, y = TABS[tab]
@@ -77,7 +68,7 @@ class HomeInventory:
             (text,) = recognize(self.task, [reference_frame(frame)[211:244, 1367:1500]])
             if text.isdecimal() and int(text):
                 return key, int(text)
-        raise OrderReadError(f"Unreadable item in backpack: {cell.items}")
+        raise HomeReadError(f"Unreadable item in backpack: {cell.items}")
 
     def _read_tab(self, tab, image, wanted, stock):
         previous = None
@@ -105,7 +96,7 @@ class HomeInventory:
                 return
             self.task.scroll_relative(0.42, 0.65, -ticks, after_sleep=0.19)
             image = self._wait(tab)
-        raise OrderReadError(f"Backpack tab {tab} did not settle")
+        raise HomeReadError(f"Backpack tab {tab} did not settle")
 
     def scan(self, items=None) -> Counter[int]:
         """Read all catalogued home items by default. Missing keys have count zero."""
@@ -115,7 +106,7 @@ class HomeInventory:
         if not tabs:
             return stock
         if not self.task.ui_ensure(page_menu):
-            raise OrderReadError("Game menu did not open")
+            raise HomeReadError("Game menu did not open")
         self.task.click(0.598, 0.902, after_sleep=0.25)
         current = active_tab(self._wait())
         try:

@@ -10,9 +10,11 @@ from ok.feature.FeatureSet import FeatureSet
 from src.config import config
 from src.data.feature_list import FeatureList
 from src.data.page import page_home, page_main
+from src.home.harvest import claim_home
+from src.home.hatch import HatchClaimFailed
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
-from src.tasks.onetime.home_hatch_task import HatchClaimFailed, HomeHatchTask
+from src.tasks.onetime.home_hatch_task import HomeHatchTask
 from src.tasks.onetime.seed_shop_task import SeedShopTask
 
 SCREENSHOTS = Path(__file__).resolve().parents[1] / "ok_templates"
@@ -36,7 +38,7 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.home.config = dict(self.home.default_config)
         self.shop.config = dict(self.shop.default_config)
         self.steps = Mock()
-        self.home.claim = self.steps.claim
+        self.enterContext(patch("src.tasks.onetime.home_daily_task.claim_home", self.steps.claim))
         hatch.run = self.steps.hatch
         self.home.ui_ensure = self.steps.ui_ensure
         self.steps.ui_ensure.return_value = True
@@ -46,7 +48,7 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.shop.run = self.steps.buy
         self.assertIs(self.home.config["自动买种子"], False)
         self.home.run()
-        self.assertEqual(self.steps.mock_calls, [call.claim(), call.hatch(), call.ui_ensure(page_main)])
+        self.assertEqual(self.steps.mock_calls, [call.claim(self.home), call.hatch(), call.ui_ensure(page_main)])
 
     def test_buy_after_returning_to_main_skips_shop_when_selection_is_empty(self):
         self.home.config["自动买种子"] = True
@@ -55,7 +57,9 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.steps.buy.side_effect = self.shop.run
         self.shop.run = self.steps.buy
         self.home.run()
-        self.assertEqual(self.steps.mock_calls, [call.claim(), call.hatch(), call.ui_ensure(page_main), call.buy()])
+        self.assertEqual(
+            self.steps.mock_calls, [call.claim(self.home), call.hatch(), call.ui_ensure(page_main), call.buy()]
+        )
         self.shop._open_shop.assert_not_called()
 
     def test_cancelled_navigation_does_not_start_purchase(self):
@@ -123,7 +127,7 @@ class TestHomeDailyFlow(unittest.TestCase):
             self.steps.mock_calls,
             [
                 call.ensure_main(time_out=90),
-                call.claim(),
+                call.claim(self.home),
                 call.hatch(),
                 call.screenshot("DailyTask_HatchClaimFailed"),
                 call.ensure_main(time_out=30),
@@ -185,19 +189,19 @@ class TestHomeHarvest(unittest.TestCase):
                 yield frame
 
         task.active_time = lambda: elapsed
-        task.ui_ensure = Mock()
+        task.ui_goto = Mock(return_value=True)
         task.loop = Mock(return_value=replay())
         task.click = Mock()
         task.send_key = Mock()
         task.sleep = Mock()
-        task.claim()
+        claim_home(task)
         return task
 
     def test_claim_leaves_building_list_once_before_opening_home(self):
         grid = _imread(SCREENSHOTS / "home_buildings_idle.png")
         task = self.claim_frames(grid, self.home)
         task.send_key.assert_called_once_with("esc", after_sleep=0)
-        task.ui_ensure.assert_called_once_with(page_home)
+        task.ui_goto.assert_called_once_with(page_home, interval=1.5)
         self.claim_frames(self.home).send_key.assert_not_called()
 
     def test_levelup_closes_across_medal_colors(self):
@@ -248,7 +252,7 @@ class TestHomeHarvest(unittest.TestCase):
         region = np.s_[cross.y : cross.y + cross.height, cross.x : cross.x + cross.width]
         frame[region] = self.harvest[region]
         task = self.claim_frames(frame, self.harvest)
-        task.ui_ensure.assert_not_called()
+        task.ui_goto.assert_not_called()
         dismiss, close = [call.args[0] for call in task.click.call_args_list]
         self.assertEqual(dismiss, task.safe_box)
         self.assertEqual(close.name, FeatureList.home_claim_cross)

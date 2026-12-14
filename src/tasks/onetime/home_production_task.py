@@ -1,7 +1,5 @@
 """Dispatch a recipe queue and report confirmed production quantities."""
 
-import math
-
 from src.core.base_game_task import BaseGameTask
 from src.data.home_production_queue import (
     QUEUE_KEY,
@@ -11,9 +9,8 @@ from src.data.home_production_queue import (
     migrate_production_rows,
     parse_production_queue,
 )
+from src.home.queue import QueueRunner
 from src.icons import Icons
-from src.tasks.home_orders.interface import OrderReadError
-from src.tasks.home_production.buildings import ProductionBuildingTask
 
 
 class HomeProductionTask(BaseGameTask):
@@ -44,15 +41,7 @@ class HomeProductionTask(BaseGameTask):
         try:
             return parse_production_queue(rows)
         except InvalidProductionQueue as exc:
-            if exc.field == "queue":
-                message = self.tr("请先选择家园配方并填写数量。")
-            elif exc.field == "building":
-                message = self.tr("请为队列第 {number} 项选择建筑。").format(number=exc.position)
-            elif exc.field == "recipe":
-                message = self.tr("请为队列第 {number} 项选择配方。").format(number=exc.position)
-            else:
-                message = self.tr("生产队列含有无效的配方或数量。")
-            raise OrderReadError(message) from exc
+            raise ValueError(exc.message(self.tr)) from exc
 
     def _publish_progress(self, entries):
         progress = []
@@ -75,25 +64,6 @@ class HomeProductionTask(BaseGameTask):
 
     def run(self):
         entries = self._configured_entries()
-        repeat = self.config.get(self.repeat_config_key, False)
-        buildings = {
-            kind: ProductionBuildingTask(self, kind) for kind in dict.fromkeys(entry.building for entry in entries)
-        }
+        repeat = bool(self.config.get(self.repeat_config_key, False))
         self.production_progress = ()
-        self._publish_progress(entries)
-
-        pending = entries
-        for _ in self.loop(math.inf, yield_frame=False):
-            next_round = []
-            for entry in pending:
-                self.executor.check_enabled()
-                if self.paused:
-                    self.executor.sleep(0.1)
-                buildings[entry.building].produce(entry)
-                if entry.needs_batch:
-                    next_round.append(entry)
-                self._publish_progress(entries)
-            if not repeat or not next_round:
-                return
-            pending = next_round
-            self.sleep(8)
+        QueueRunner(self).run(entries, repeat=repeat, publish=self._publish_progress)

@@ -36,8 +36,8 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/image/` | 图像算法：`rotated_template`（旋转模板匹配）、`stability`（图像指纹）、`frame_processes`、`hsv_config`、`button_detector`（固定 Box 按钮检测，无 OCR）、`glow_target_detector`（可射击光圈，HSV+圆弧拟合）、`treasure_band_detector`（开锁颜色带，HSV+连通域）、`rhythm_detector`（音游音符及长条头尾）、`jenga_detector`（祖赞卡之梯的悬挂图腾与塔顶） |
 | `src/yolo/` | YOLO 模型注册（`models.py`）与 OpenVINO 推理 |
 | `src/tasks/onetime/` | 一次性任务 |
-| `src/tasks/home_orders/` | 家园背包和订单看板扫描，按完整配方预留整单材料，缓存建筑位置并跟踪本轮生产 |
-| `src/tasks/home_production/` | 按队列进入建筑、选中配方、核对原料并确认入队 |
+| `src/home/` | [家园操作与调度](home_refactor.md)。收菜、孵化、背包、建筑导航、生产面板、队列排产和共用 OCR。每次运行由宿主任务提供取帧、输入和活跃时间 |
+| `src/home/orders/` | 订单看板、整单规划、建筑调度、指定原料及本轮批次领取 |
 | `src/route/` | 路线与运行方案存储、分段录制、导航回放、每条路线的配置加载与调度器（刷闪、收集） |
 | `src/patrol/` | 巡游计划存储、飞行调度、发现定位、进度快照和报告。复用路线的定位、转向、停稳和按键释放 |
 | `src/tasks/trigger/` | 触发式任务 |
@@ -51,9 +51,12 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/data/home_buildings.py` | 家园建筑枚举、游戏 ID、模板索引和矿场预览图 |
 | `src/data/home_recipe_ids.py` | 提取工具和生产队列共用的配方配置键与游戏 ID |
 | `src/data/home_recipes.py` | 家园配方、原料与产物的模型，完整配方表和按建筑索引的已适配配方 |
+| `src/data/home_orders.py` | 背包物品、订单需求、确定性配方和基础生产时间索引 |
 | `src/data/home_production_queue.py` | 生产队列的读写格式、参数校验、旧方案兼容、排产进度和状态 |
 | `src/image/home_buildings.py` | 建筑模板编解码、管理列表和详情页的单帧识别、翻页遮挡检查 |
-| `src/image/home_recipes.py` | 生产卡片、已选产物和同图配方的原料识别 |
+| `src/image/home_items.py` | 家园物品纹理缓存、图标匹配、矿场预览图和画面缩放 |
+| `src/image/home_recipes.py` | 生产卡片、已选产物、同图配方的原料、选料弹窗和缺料红字的单帧识别 |
+| `src/image/home_inventory.py`、`src/image/home_order_board.py` | 背包格子与物品、订单行与卡片的单帧识别 |
 | `src/data/lang/` | `assets/lang/*.json` 的读取器 |
 | `ok_templates/` | 内置模板页截取的完整游戏画面和源标注 `coco_annotations.json` |
 | `assets/templates/` | 随应用发布的拆分模板，每个 PNG 保存一个标注区域 |
@@ -282,7 +285,7 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
   滚动重叠按 ID 去重，同图的作物和食材按星级或品质条区分，两个相同图标的罗盘通过详情标题区分。
 - 看板每行最多四张，只在第一次读取缺料的中高级订单时识别需求量，用等级、数量和图标确定产物。普通订单只看可提交状态。交单后原位留空，确认总数减少再继续。高级订单缺货时，卡片已显示准确库存，本轮没有交过单即可复用，省去对应分类的扫描。需要制作时才打开背包，最后回看板仅检查可提交按钮，达到计划数量后停止。
 - `ORDER_RECIPES` 从完整的 `RECIPES_BY_ID` 沿订单产物追溯确定性配方。整单预留先扣已有成品和中间物，再计算缺口。木炭在固定用途预留后再分配软木和硬木。只有打开「使用元素石炉转换」且确实需要补矿时，才从选料页核对通用微粒库存。微粒属于货币，不在背包中。
-- 每次运行先调用一次 `HomeDailyTask.claim()`。生产阶段单向查找所需建筑并缓存位置。旧队列只影响可用槽数，不抵扣订单需求。开工后校验本次的新槽位和批量，按生产时间和进度估计领取时间，只领取本次完整批次。背包快照和建筑位置在本轮结束时丢弃。
+- 每次运行先调用一次 `src.home.harvest.claim_home(task)`。看板通过 `BoardScan` 返回缺料订单、可复用库存和本次提交数。生产阶段单向查找所需建筑并缓存位置。旧队列只影响可用槽数，不抵扣订单需求。开工后校验本次的新槽位和批量，按生产时间和进度估计领取时间，只领取本次完整批次。背包快照和建筑位置在本轮结束时丢弃。
 
 ##### 家园建筑识别与生产
 
@@ -298,11 +301,15 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 测试期间不会下载资源。缺少缓存时，依赖原始帧的用例会跳过，先运行上面的国服提取命令即可补齐。
 实机截图、遮挡物干扰和模板完整性测试始终使用仓库中的资源。
 
-家园的 `Page` 导航只保留家园主页和订单。自动孵化、家园订单和生产队列共用 `HomeBuildingTask`
+家园的 `Page` 导航只保留家园主页和订单。自动孵化、家园订单和生产队列共用 `BuildingNavigator`
 进入建筑管理。从家园主页点击管理按钮，已在列表时直接扫描，停在生产详情时按一次返回。
 详情面板尚未完全消失时，列表页签可能已经出现。等卡片间的纸面露出后再识别和点击。
 列表按列定位，根据可见区域核对局部明暗和颜色，避免奇波和收获图标主导结果。
 普通生产、装备制作和采集的详情页分别有自己的建筑位置。
+订单与生产队列通过 `ProductionPanel.start_batch()` 统一核验配方、选料、数量和新增槽位。
+开工后无法确认时，队列将该行标为待核对，订单停止生产。两者都不会自动重复开工。
+满槽时只有用户配置的生产队列可以领取旧成品腾位。详见[家园操作与调度](home_refactor.md)。
+
 生产任务在同一帧核对建筑和队列。工作台与防具台共用贴图，详情页按生产类型区分布局。
 风铜、闪锡、镜铁、空铁矿场也共用贴图，列表只能定位候选格，详情页还要核对采集清单的首项。
 收获图标有时显示副产物，无法据此判断矿种。

@@ -12,6 +12,7 @@
 
 from src.core.base_game_task import BaseGameTask
 from src.core.user_data import REPORTS_DIR
+from src.home.hatch import HatchClaimFailed
 from src.icons import Icons
 from src.tasks.daily.account_mixin import AccountMixin
 from src.tasks.daily.daily_feature import DailyFeature
@@ -20,7 +21,6 @@ from src.tasks.daily.daily_task_runner import DailyTaskRunner
 from src.tasks.onetime.claim_daily_task import ClaimDailyTask
 from src.tasks.onetime.commission_daily_task import CommissionDailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
-from src.tasks.onetime.home_hatch_task import HatchClaimFailed
 
 
 class DailyTask(AccountMixin, BaseGameTask):

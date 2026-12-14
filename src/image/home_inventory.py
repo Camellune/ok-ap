@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 from src.data.home_orders import BACKPACK_ITEMS
-from src.image.home_recipes import _score, _texture
+from src.image.home_items import item_score, item_texture
 
 # All food subtypes share the first (all food) tab.
 TABS = {31: (526, 258), 32: (702, 258), 33: (879, 258), 34: (1054, 258), 203: (526, 363)}
@@ -19,12 +19,6 @@ RARITY_BGR = np.array([(173, 159, 134), (129, 210, 38), (255, 170, 52), (255, 81
 def backpack_tab(item: int) -> int:
     tab = BACKPACK_ITEMS[item].tab
     return 203 if tab in (204, 206) else tab
-
-
-def reference_frame(frame):
-    if frame.shape[:2] == (1080, 1920):
-        return frame[:, :, :3]
-    return cv2.resize(frame[:, :, :3], (1920, 1080), interpolation=cv2.INTER_AREA)
 
 
 def active_tab(frame):
@@ -54,7 +48,7 @@ def _gallery(tab):
     for key, item in BACKPACK_ITEMS.items():
         if backpack_tab(key) == tab:
             groups[item.icon].append(key)
-    return tuple(groups.values()), np.stack([_vector(_texture(path)) for path in groups])
+    return tuple(groups.values()), np.stack([_vector(item_texture(path)) for path in groups])
 
 
 def _grade(frame, x, y):
@@ -120,7 +114,7 @@ def grid(frame, tab):
         if row[best] < 0.92 or row[best] - row[other] < 0.025:
             area = frame[y - 5 : y + 98, x - 51 : x + 52]
             first, second = sorted(
-                ((_score(area, BACKPACK_ITEMS[groups[i][0]].icon), i) for i in (best, other)), reverse=True
+                ((item_score(area, BACKPACK_ITEMS[groups[i][0]].icon), i) for i in (best, other)), reverse=True
             )
             if first[0] < 0.58 or first[0] - second[0] < 0.045:
                 continue
