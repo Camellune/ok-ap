@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, ClassVar, TypedDict
 
 from src.core.detector.template_detector import TemplateDetector
 from src.data.feature_list import FeatureList
+from src.data.home_buildings import HomeBuilding
 from src.image.frame_processes import make_hsv_isolator
 from src.image.hsv_config import HSVRange
 
@@ -273,22 +274,22 @@ page_home.link(_click_box(0.1010, 0.6648, 0.1292, 0.6907), page_home_building, b
 
 # home_building_crafting_table
 page_home_building_crafting_table = Page(
-    FeatureList.home_building_crafting_table,
+    HomeBuilding.WORKBENCH.template,
     check_kwargs={"threshold": 0.6},
     relative_box=(0.1224, 0.3454, 0.2010, 0.4389),
 )
 page_home_building.link(
-    _find_with_scroll_then_click(FeatureList.home_building_crafting_table, (0.0880, 0.1213, 0.7995, 0.8694)),
+    _find_with_scroll_then_click(HomeBuilding.WORKBENCH.template, (0.0880, 0.1213, 0.7995, 0.8694)),
     page_home_building_crafting_table,
     back_button=_send_key("esc"),
 )
 
 # home_building_pot
 page_home_building_pot = Page(
-    FeatureList.home_building_pot, check_kwargs={"threshold": 0.6}, relative_box=(0.1224, 0.3454, 0.2010, 0.4389)
+    HomeBuilding.COOKING_POT.template, check_kwargs={"threshold": 0.6}, relative_box=(0.1224, 0.3454, 0.2010, 0.4389)
 )
 page_home_building.link(
-    _find_with_scroll_then_click(FeatureList.home_building_pot, (0.0880, 0.1213, 0.7995, 0.8694)),
+    _find_with_scroll_then_click(HomeBuilding.COOKING_POT.template, (0.0880, 0.1213, 0.7995, 0.8694)),
     page_home_building_pot,
     back_button=_send_key("esc"),
 )

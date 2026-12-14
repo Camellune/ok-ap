@@ -11,6 +11,7 @@ from ok import Box, TaskDisabledException
 
 from src.core.detector.ocr_detector import restore_ocr_slash
 from src.data.feature_list import FeatureList
+from src.data.home_buildings import HomeBuilding
 from src.data.page import page_home_building
 from src.icons import Icons
 from src.tasks.home_orders.interface import is_detail, item_name, material_choice_info
@@ -97,7 +98,7 @@ class HomeMillTask(HomeBuildingTask):
     """磨坊生产：先收菜，再按配置的优先级把配方排进磨坊队列。"""
 
     MAX_BUILDINGS = 1
-    building_feature = FeatureList.home_building_mill
+    building = HomeBuilding.MILL
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -133,7 +134,7 @@ class HomeMillTask(HomeBuildingTask):
         if frame is None:
             return False
         icon = self.find_one(
-            self.building_feature,
+            self.building.template,
             box=self.box_of_screen(0.1224, 0.3454, 0.2010, 0.4389),
             threshold=0.6,
             frame=frame,

@@ -37,7 +37,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/yolo/` | YOLO 模型注册（`models.py`）与 OpenVINO 推理 |
 | `src/tasks/onetime/` | 一次性任务 |
 | `src/tasks/home_orders/` | 家园订单看板、材料来源和制作队列的识别与导航，整单材料预留和多建筑排产 |
-| `src/tasks/home_production/` | 按产品队列排产所需的建筑执行、配方识别和入队确认 |
+| `src/tasks/home_production/` | 按队列进入建筑、选中配方、核对原料并确认入队 |
 | `src/route/` | 路线与运行方案存储、分段录制、导航回放、每条路线的配置加载与调度器（刷闪、收集） |
 | `src/patrol/` | 巡游计划存储、飞行调度、发现定位、进度快照和报告。复用路线的定位、转向、停稳和按键释放 |
 | `src/tasks/trigger/` | 触发式任务 |
@@ -48,14 +48,19 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/workshop/` | [创意工坊](../workshop.md)的包校验、地图预览、HTTP 客户端与发布签名验证、安装事务、回退和运行时信任记录 |
 | `src/patches/` | 启动补丁。**是对框架内部实现的猴子补丁，升级 ok-script 前必须逐个复核** |
 | `src/data/feature_list.py` | 模板名枚举（**由标注自动生成**，代码里不要写裸字符串模板名） |
+| `src/data/home_buildings.py` | 家园建筑枚举、游戏 ID、识别模板和建筑元数据的读取 |
+| `src/data/home_recipes.py` | 家园配方、原料与产物的模型，完整配方表和按建筑索引的已适配配方 |
+| `src/data/home_production_queue.py` | 生产队列的读写格式、参数校验、旧方案兼容、排产进度和状态 |
+| `src/image/home_recipes.py` | 生产卡片、已选产物和同图配方的原料识别 |
 | `src/data/lang/` | `assets/lang/*.json` 的读取器 |
 | `ok_templates/` | 内置模板页截取的完整游戏画面和源标注 `coco_annotations.json` |
 | `assets/templates/` | 随应用发布的拆分模板，每个 PNG 保存一个标注区域 |
+| `assets/home_recipes/` | 从更新资源生成的配方表和透明物品原图，随应用发布 |
 | `assets/map/` | 每个区域的灰度定位底图 `reference.jpg` 和保存原始坐标系、地图投影与传送点的 `map.json` |
 | `ok-script-toolkit.json` | VS Code 的 ok 开发插件使用的源目录、标签枚举路径与类名 |
 | `assets/lang/` | **OCR 匹配文本**（不是 UI 文案） |
 | `i18n/` | gettext 目录（**UI 文案**） |
-| `scripts/` `tools/` | 语言同步、PO 修复、lang 类型桩生成、大地图与传送点提取（`tools/extract_maps.py`）等工具 |
+| `scripts/` `tools/` | 语言同步、PO 修复、lang 类型桩生成、更新 CDN 下载、地图和配方提取等工具 |
 | `tests/` | unittest 测试 |
 
 ## 页面导航与加载
@@ -158,12 +163,87 @@ view = self.open_region_map(101000)  # 保持弗利斯城邦的区域地图打�
 入口缺失、按钮被遮挡、无法靠近路牌或落点核对失败时也会抛出
 `MapUnavailableError`。
 
+### 从更新 CDN 提取地图和配方
+
+两个工具共用 `tools/game_cdn.py` 下载 PC 热更新资源，由 `tools/game_assets.py`
+解析清单、配置表和纹理。生成时不需要安装游戏，应用运行时只读仓库中的生成结果。
+默认使用 `RELEASES` 中已验证的国服资源版本，`--server jp` 选择日服。
+`--version` 接受相应区服的数字资源版本号。工具不会自动追踪新版本。
+同一次提取的字符串、数据表和纹理必须来自相同区服和版本。
+
+清单按对应的 `.hash` 校验，按需下载包含所选资源的 `.r` 包，核对文件大小、CRC 和切片。
+缓存位于 `cache/game_cdn/<区服>/<版本>/<包名>/`，可用 `--cache` 改位置。
+清单缺失或资源校验持续失败时，先确认区服和版本。要复查新版本，先用
+`--version` 和单独的 `--output` 目录试导出，核对产物后再更新 `RELEASES` 和回归测试。
+
 在仓库根目录运行 `uv run --locked python tools/extract_maps.py`
-可重新生成地图资源。`--server jp` 选择日服，
+可重新生成地图资源。
 `--area-ids 200000` 可只更新指定区域。提取器按瓦片转换亮度并缩小到最长边 1536
 像素，传送点和投影继续使用原图的 8192 或 2048 像素坐标。
 `--verify-overlay tmp/map-preview` 可生成开发用坐标核对图。
 中、日文区域和点位名称的 OCR 对照保存在 `assets/lang/map_names.json`。
+
+#### 家园配方和生产队列
+
+```powershell
+uv run --locked python tools/extract_recipes.py --csv tmp/home_recipes.csv
+uv run --locked python tools/extract_recipes.py --server jp --output tmp/home_recipes_jp
+uv run --locked python -m unittest discover -s tests -p "test_*recipes.py"
+```
+
+国服默认输出到 `assets/home_recipes/`。日服默认输出到对应版本的缓存目录，保留队列用作
+gettext 原文的中文名称。`--csv` 可选，适合按建筑、原料和产物筛选。
+更新时一起提交 `recipes.json` 和 `icons/` 的改动。工具先在临时目录检查整批图标，
+再替换输出文件，并清理旧表引用但新表不再使用的图标。
+
+- `buildings` 按游戏 ID 收录整张 `home_building` 表，包括没有生产配方的建筑。
+  具有生产配置的建筑另存生产组、卡片布局和分类页签。
+- `recipes` 由游戏的 `products` 表生成。
+  同一 `products_multi_quality` 组按最小生产 ID 合并，
+  `outputs` 保留每条原始 `product_id`、品质、物品类型、ID、名称和数量。
+  无产出的占位行单列在 `skipped_empty_product_rows`。
+- `groups` 通过 `home_building_production.groupId` 关联 `home_building`，一条配方可以有多栋建筑。
+  `portable` 对应 `isQuickProduct`。组 0 没有可确认的生产建筑，保留空列表。
+- `ingredients` 中每项都是一项需求。单一原料直接记录数量，`options` 表示可选原料，
+  分别来自 `products_material_group` 和 `food_material_group`。料理另存原料品质和
+  `affects_quality`，区分是否参与成品品质计算。
+- `forging_recipes` 来自游戏的 `accessory_product` 表。`possible_outputs` 展开嵌套掉落表，
+  列出可能获得的装备。`targeting_cost` 是定向锻造的额外材料。
+
+普通配方按 `recipe_id` 查询 `RECIPES_BY_ID`，锻造配方单独查询 `FORGING_RECIPES_BY_ID`。
+两个来源表各自编号。物品用 `(item_type, item_id)` 唯一标识，不同配方可以产出同一物品。
+
+- `HomeRecipe` 表示一张配方卡，包含生产建筑、分类页签、原料需求和可能的品质版本。
+- `ingredients` 中的每个 `IngredientSlot` 都必须满足。固定原料也表示为只有一个选项的槽位。
+  每个选项是一个 `Ingredient`，保留所需物品、数量和品质。
+- `products` 中的每个 `Product` 表示一种产物，保留产量、品质和来源行 `product_id`。
+  同一卡片的多个品质对应不同结果，不能把各品质的数量相加。
+  例如金麦面粉的配方 ID 是 400101。
+  优质金麦面粉的生产行 ID 是 400102，物品 ID 是 1400102。
+  磨坊每次产出 1 份，金麦面包的一组原料需要 6 份面粉。
+- `ForgingRecipe.possible_products` 只记录可能掉落的产物。定向锻造的 `targeting_cost`
+  和日常锻造所需的 `ingredients` 分开计算。
+
+代码中统一用 `HomeBuilding` 指代已知家园建筑。`HomeBuilding.from_id(20231)` 和
+`HomeBuilding("workshop")` 都返回 `HomeBuilding.WORKSHOP`。界面显示名取自
+`display_name`，交给 gettext 翻译。配置和常用方案只写入 `.value`，它是枚举成员名的小写形式。
+不要随意重命名已有成员。家园订单中从游戏实时读取的多语言来源文字仍按原文匹配。
+
+游戏新增建筑时，在 `src/data/home_buildings.py` 补充对应游戏 ID。没有识别模板时省略
+`FeatureList` 参数。生产队列的菜单、参数校验和详情比对共用 `RECIPES_BY_BUILDING`，
+只包含有建筑模板和可识别图标的已适配配方，菜单顺序跟随枚举声明顺序。
+新增队列配方时，在 `src/data/home_recipes.py` 的 `RECIPE_IDS` 中为配方 ID 分配稳定的配置键，
+检查建筑映射、页签、品质控件并补齐界面翻译。`HOME_RECIPES` 按配置键查找已适配的配方。
+历史配置和方案仍在 `product` 字段中保存配方键，只有 `home_production_queue.py` 负责转换。
+执行时通过 `ProductionEntry.recipe` 取得配方。
+物品 ID 和某种品质的生产行 ID 都不能用作配方键。
+
+普通物品原图统一为 252×252 RGBA，保留透明边缘。
+识别时按游戏画面高度统一缩放。
+1080p 下紧凑卡、宽卡和右侧成品图分别为 78、116 和 144 像素。
+两种星律罗盘共用一张图，工作室中还要核对原料才能确认选择。
+物品图不进入 COCO 和 `FeatureList`，建筑、页签等界面控件仍按内置模板流程维护。
+`tests/fixtures/home_recipes.json` 只记录原始整屏截图上各卡片的预期中心位置，用于回归测试。
 
 ### 彩色显示地图
 

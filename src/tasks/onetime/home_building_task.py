@@ -7,6 +7,7 @@ from ok.feature.Box import Box
 
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
+from src.data.home_buildings import HomeBuilding
 from src.data.page import page_home, page_home_building, page_main
 from src.image.stability import hamming_distance, perceptual_hash
 
@@ -35,7 +36,7 @@ class HomeBuildingTask(BaseGameTask):
     IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
     QUEUE_CAPACITY = 4
     MAX_BUILDINGS: int
-    building_feature: FeatureList
+    building: HomeBuilding
 
     def _production_queue_visible(self, frame) -> bool:
         """用队列折角确认当前帧仍是建筑详情页。"""
@@ -111,7 +112,7 @@ class HomeBuildingTask(BaseGameTask):
         stations: dict[tuple[int, int], Box] = {}
         # 建筑图标会变化，多帧扫描并按列去重，避免漏检或重复处理。
         for frame in self.loop(2, raise_if_time_out=False):
-            for station in self.find_feature(self.building_feature, box=area, frame=frame, threshold=0.8):
+            for station in self.find_feature(self.building.template, box=area, frame=frame, threshold=0.8):
                 column = int((station.center()[0] - area.x) * self.COLUMN_COUNT / area.width)
                 row = int((station.center()[1] - area.y) * self.ROW_COUNT / area.height)
                 if 0 <= column < self.COLUMN_COUNT and 0 <= row < self.ROW_COUNT and (row, column) not in stations:

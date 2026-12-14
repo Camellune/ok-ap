@@ -1,8 +1,6 @@
 """Execute individual production requests in home buildings."""
 
 import re
-from dataclasses import dataclass
-from enum import Enum
 
 import cv2
 from cv2.typing import MatLike
@@ -10,34 +8,23 @@ from ok import WaitFailedException
 
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
-from src.data.home_products import (
-    ALCHEMY,
-    BUILDINGS,
-    COOKING_POT,
-    COOKING_SHOP,
-    HOME_PRODUCTS,
-    MILL,
-    RESONANCE,
-    WORKBENCH,
-    WORKSHOP,
-)
+from src.data.home_buildings import HomeBuilding
+from src.data.home_production_queue import ProductionEntry, ProductionStatus
+from src.data.home_recipes import RECIPES_BY_BUILDING, HomeRecipe
 from src.data.page import PageNotFoundError, page_home_building
+from src.image.home_recipes import RECIPE_GRID, find_recipe_cards, matches_recipe_detail
 from src.image.stability import hamming_distance, perceptual_hash
 from src.tasks.home_orders.interface import OrderReadError, clean, crop, item_name, ratio
 from src.tasks.onetime.home_building_task import HomeBuildingTask
 
-RECIPE_GRID = (0.245, 0.155, 0.627, 0.861)
-RECIPE_DETAIL_ICON = (0.769, 0.206, 0.873, 0.375)
-COMPACT_RECIPE_BUILDINGS = {ALCHEMY, COOKING_POT, COOKING_SHOP, WORKBENCH, WORKSHOP}
-RECIPE_DETAIL_THRESHOLD = 0.65
-RECIPE_DETAIL_MIN_MARGIN = 0.03
 QUALITY_SWITCH = (0.636, 0.483, 0.827, 0.546)
 INGREDIENT_COUNTS = ((0.676, 0.373), (0.703, 0.469), (0.777, 0.496), (0.840, 0.489))
 QUANTITY_ROW_Y = 0.762
 QUEUE_CLAIM_BOX = (0.210, 0.490, 0.248, 0.883)
 QUEUE_SLOT_CENTERS = tuple(0.540 + index * 0.092 for index in range(HomeBuildingTask.QUEUE_CAPACITY))
 MAX_RECIPE_SCROLLS = 18
-PRODUCTION_BUILDING_FEATURES = [feature for _, feature in BUILDINGS.values()]
+PRODUCTION_BUILDING_FEATURES = [building.template for building in RECIPES_BY_BUILDING]
+RECIPE_TABS = {1008: "merchandise", 1009: "adventure"}
 RECIPE_TAB_BOX = (0.245, 0.143, 0.627, 0.190)
 RECIPE_TAB_FEATURES = {
     "merchandise": [
@@ -60,37 +47,6 @@ class RecipeNotFoundError(OrderReadError):
     """The requested recipe could not be located in the building."""
 
 
-class ProductionStatus(Enum):
-    BUSY = "建筑忙碌"
-    READ_FAILED = "无法读取建筑队列"
-    BUILDING_NOT_FOUND = "未找到建筑"
-    RECIPE_NOT_FOUND = "未找到产品"
-    OUT_OF_MATERIALS = "原材料不足以再制作 1 件"
-    UNCONFIRMED = "批次待核对"
-
-
-@dataclass
-class ProductionEntry:
-    building: str
-    product: str
-    quantity: int
-    scheduled: int = 0
-    status: ProductionStatus | None = None
-
-    @property
-    def selection(self):
-        return self.building, self.product, self.quantity
-
-    @property
-    def needs_batch(self):
-        return self.scheduled < self.quantity and self.status in (
-            None,
-            ProductionStatus.BUSY,
-            ProductionStatus.READ_FAILED,
-            ProductionStatus.RECIPE_NOT_FOUND,
-        )
-
-
 class ProductionBuildingTask(HomeBuildingTask):
     """One building type, operating within the scheduler's existing task run."""
 
@@ -98,10 +54,11 @@ class ProductionBuildingTask(HomeBuildingTask):
     BUILDING_DETAIL_BOX = (0.10, 0.30, 0.23, 0.49)
     BUILDING_DETAIL_THRESHOLD = 0.6
 
-    def __init__(self, scheduler: BaseGameTask, building: str):
+    def __init__(self, scheduler: BaseGameTask, building: HomeBuilding):
         super().__init__(scheduler.executor, scheduler._app)
-        self.building = building
-        self.building_feature = BUILDINGS[building][1]
+        if building not in RECIPES_BY_BUILDING:
+            raise ValueError(f"Unsupported production building: {building}")
+        self.building = HomeBuilding(building)
         self._scheduler = scheduler
         self._entry: ProductionEntry | None = None
 
@@ -113,16 +70,28 @@ class ProductionBuildingTask(HomeBuildingTask):
         return self._scheduler.active_time()
 
     def _on_building(self, frame: MatLike) -> bool:
-        return self._matches_building_detail(frame, self.building_feature) and not self._ui_page_appear_in_frame(
-            page_home_building, frame
+        if self._ui_page_appear_in_frame(page_home_building, frame):
+            return False
+        if self._matches_building_detail(frame, self.building.template):
+            return True
+        # Assigned workers overlap the building artwork. For a partial match require
+        # both a real queue and a clear lead over every other building.
+        return (
+            self._production_queue_visible(frame)
+            and self._matches_building_detail(frame, self.building.template, threshold=0.50)
+            and not self._matches_building_detail(
+                frame, [f for f in PRODUCTION_BUILDING_FEATURES if f != self.building.template], threshold=0.45
+            )
         )
 
-    def _matches_building_detail(self, frame: MatLike, features: FeatureList | list[FeatureList]) -> bool:
+    def _matches_building_detail(
+        self, frame: MatLike, features: FeatureList | list[FeatureList], threshold: float = BUILDING_DETAIL_THRESHOLD
+    ) -> bool:
         return (
             self.find_one(
                 features,
                 box=self.box_of_screen(*self.BUILDING_DETAIL_BOX),
-                threshold=self.BUILDING_DETAIL_THRESHOLD,
+                threshold=threshold,
                 frame=frame,
             )
             is not None
@@ -142,7 +111,7 @@ class ProductionBuildingTask(HomeBuildingTask):
         self.log_warning(f"{self.building}: {error}")
 
     def produce(self, entry: ProductionEntry) -> None:
-        """Try available buildings for this product and record the result on the entry."""
+        """Try available buildings for this recipe and record the result on the entry."""
         self._entry = entry
         try:
             self._produce_entry(entry)
@@ -202,10 +171,10 @@ class ProductionBuildingTask(HomeBuildingTask):
             yield self._find_row_buildings()
 
     def process_building(self) -> None:
-        """Process the current product in a verified building detail panel."""
+        """Process the current recipe in a verified building detail panel."""
         entry = self._entry
         if entry is None:
-            raise OrderReadError("No product was assigned to this building")
+            raise OrderReadError("No recipe was assigned to this building")
         try:
             self._schedule_in_building(entry)
         except OrderReadError as exc:
@@ -246,7 +215,7 @@ class ProductionBuildingTask(HomeBuildingTask):
 
     def _enqueue_in_building(self, entry: ProductionEntry) -> int | None:
         """Return the confirmed batch size, zero for red ingredients, or None if the batch is unconfirmed."""
-        product = HOME_PRODUCTS[entry.product]
+        recipe = entry.recipe
         remaining = entry.quantity - entry.scheduled
         may_have_started = False
         free_before = 0
@@ -260,9 +229,9 @@ class ProductionBuildingTask(HomeBuildingTask):
             return free_before > 0
 
         def verify_recipe(frame):
-            if not self._on_product(frame, entry.product):
+            if not self._on_recipe(frame, recipe):
                 return False
-            if not product.selectable_quality:
+            if not recipe.selectable_quality:
                 return True
             control = self._quality_control(frame)
             return control is not None and control[0] == "high"
@@ -295,15 +264,15 @@ class ProductionBuildingTask(HomeBuildingTask):
             raise
         if actual:
             entry.status = None
-            self.log_info(f"Queued {self.building}: {product.name} x{actual} (remaining {remaining})")
+            self.log_info(f"Queued {self.building}: {recipe.name} x{actual} (remaining {remaining})")
         return actual
 
     def _mark_material_shortage(self, entry):
         entry.status = ProductionStatus.OUT_OF_MATERIALS
-        self.log_info(f"{self.building}: {HOME_PRODUCTS[entry.product].name} has insufficient ingredients")
+        self.log_info(f"{self.building}: {entry.recipe.name} has insufficient ingredients")
 
     def _schedule_in_building(self, entry):
-        selectable_quality = HOME_PRODUCTS[entry.product].selectable_quality
+        selectable_quality = entry.recipe.selectable_quality
         previous_selection_lacked_materials = False
         retry_at_scheduled_count = None
         batches_started = 0
@@ -317,14 +286,14 @@ class ProductionBuildingTask(HomeBuildingTask):
                 retry_at_scheduled_count = None
 
             try:
-                frame = self._open_product(frame, entry.product)
+                frame = self._open_recipe(frame, entry.recipe)
             except RecipeNotFoundError as exc:
-                self.log_warning(f"{self.building} / {entry.product}: {exc}")
+                self.log_warning(f"{self.building} / {entry.recipe_key}: {exc}")
                 entry.status = ProductionStatus.RECIPE_NOT_FOUND
                 return
 
             if selectable_quality:
-                frame = self._refresh_quality(entry.product, "high")
+                frame = self._refresh_quality(entry.recipe, "high")
             selection_lacks_materials = self._has_red_ingredient_count(frame)
             if not selection_lacks_materials:
                 actual = self._enqueue_in_building(entry)
@@ -343,7 +312,7 @@ class ProductionBuildingTask(HomeBuildingTask):
             # Another refresh can use different stock once a batch starts or products are collected.
             if selection_lacks_materials and retry_at_scheduled_count == entry.scheduled:
                 raise OrderReadError("Ingredient counts became red again after restoring high quality priority")
-            frame = self._refresh_quality(entry.product, "low")
+            frame = self._refresh_quality(entry.recipe, "low")
             low_selection_lacks_materials = self._has_red_ingredient_count(frame)
             if low_selection_lacks_materials and selection_lacks_materials:
                 self._mark_material_shortage(entry)
@@ -385,36 +354,8 @@ class ProductionBuildingTask(HomeBuildingTask):
                 return True
         return False
 
-    def _on_product(self, frame, product):
-        if not self._on_building(frame):
-            return False
-        detail = crop(frame, *RECIPE_DETAIL_ICON)[:, :, :3]
-        # The detail pane enlarges the illustration by different factors for the two list layouts.
-        width, height, scale = (56, 42, 1.84) if self.building in COMPACT_RECIPE_BUILDINGS else (76, 60, 1.25)
-        frame_scale = frame.shape[0] / 1080
-        if frame_scale != 1:
-            detail = cv2.resize(detail, None, fx=1 / frame_scale, fy=1 / frame_scale, interpolation=cv2.INTER_AREA)
-        width, height = round(width * frame_scale), round(height * frame_scale)
-        scale /= frame_scale
-
-        def score(key):
-            feature = self.executor.feature_set.get_feature_by_name(frame, FeatureList[f"home_recipe_{key}"])
-            if feature is None:
-                return 0.0
-            icon = feature.mat
-            icon_height, icon_width = icon.shape[:2]
-            left, top = max(0, (icon_width - width) // 2), max(0, (icon_height - height) // 2)
-            # Take the artwork at the center, leaving the list card border and badges out.
-            enlarged = cv2.resize(icon[top : top + height, left : left + width], None, fx=scale, fy=scale)
-            matches = cv2.matchTemplate(detail, enlarged, cv2.TM_CCOEFF_NORMED)
-            return cv2.minMaxLoc(matches)[1]
-
-        expected_score = score(product)
-        return expected_score >= RECIPE_DETAIL_THRESHOLD and all(
-            score(key) < expected_score - RECIPE_DETAIL_MIN_MARGIN
-            for key, recipe in HOME_PRODUCTS.items()
-            if key != product and self.building in recipe.buildings
-        )
+    def _on_recipe(self, frame, recipe: HomeRecipe):
+        return self._on_building(frame) and matches_recipe_detail(frame, recipe, self.building)
 
     def _next_production_frame(self):
         frame = self.next_frame()
@@ -435,40 +376,24 @@ class ProductionBuildingTask(HomeBuildingTask):
             if index < limit:
                 scroll()
 
-    def _recipe_cards(self, frame, product, *, tabbed=False):
-        left, top, right, bottom = RECIPE_GRID
-        if tabbed:
-            top = 0.225
-        # Low-stock cards can be dimmed or desaturated. Verify the selection in the detail pane.
-        threshold = 0.70 if self.building in COMPACT_RECIPE_BUILDINGS else 0.80
-        cards = self.find_feature(
-            FeatureList[f"home_recipe_{product}"],
-            box=self.box_of_screen(left, top, right, bottom),
-            frame=frame,
-            threshold=threshold,
-            use_gray_scale=True,
-        )
-        # The framework applies its limit in screen order.
-        return sorted(cards, key=lambda card: card.confidence, reverse=True)[:8]
-
-    def _select_visible_recipe(self, frame, product, *, tabbed):
-        for card in self._recipe_cards(frame, product, tabbed=tabbed):
+    def _select_visible_recipe(self, frame, recipe: HomeRecipe):
+        for card in find_recipe_cards(frame, recipe, self.building):
             self.click_box(card, after_sleep=0)
             try:
-                return self._wait_view(lambda current: self._on_product(current, product), product, 1.5)
+                return self._wait_view(lambda current: self._on_recipe(current, recipe), recipe.name, 1.5)
             except OrderReadError:
                 continue
         return None
 
-    def _search_recipe_panel(self, frame, product, *, tabbed, selection_checked=False):
-        if not selection_checked and self._on_product(frame, product):
+    def _search_recipe_panel(self, frame, recipe: HomeRecipe, *, selection_checked=False):
+        if not selection_checked and self._on_recipe(frame, recipe):
             return frame
-        if (selected := self._select_visible_recipe(frame, product, tabbed=tabbed)) is not None:
+        if (selected := self._select_visible_recipe(frame, recipe)) is not None:
             return selected
         # Round the calibrated wheel steps down to keep the next row clear of the viewport edge.
-        if self.building in COMPACT_RECIPE_BUILDINGS:
+        if self.building.compact_cards:
             page_scroll = -18  # Four rows of square cards.
-        elif tabbed or self.building == MILL:
+        elif self.building.tabs:
             page_scroll = -16  # Four rows of wide cards below a tab bar.
         else:
             page_scroll = -21  # Five rows of wide cards.
@@ -484,29 +409,25 @@ class ProductionBuildingTask(HomeBuildingTask):
             MAX_RECIPE_SCROLLS,
         )
         for current in views:
-            if self._on_product(current, product):
+            if self._on_recipe(current, recipe):
                 return current
-            if (selected := self._select_visible_recipe(current, product, tabbed=tabbed)) is not None:
+            if (selected := self._select_visible_recipe(current, recipe)) is not None:
                 return selected
         return None
 
-    def _open_product(self, frame, product):
-        if self._on_product(frame, product):
+    def _open_recipe(self, frame, recipe: HomeRecipe):
+        if self._on_recipe(frame, recipe):
             return frame
 
-        cooking = self.building in (COOKING_POT, COOKING_SHOP)
-        required_tab = None
-        if cooking:
-            required_tab = "all_recipes"
-        elif self.building in (WORKBENCH, WORKSHOP):
-            required_tab = HOME_PRODUCTS[product].preferred_tab or "merchandise"
-
-        if cooking or required_tab is None:
-            selected = self._search_recipe_panel(
-                frame, product, tabbed=cooking or self.building == RESONANCE, selection_checked=True
-            )
+        # Workbench recipes target their own tab. Cooking can reuse the
+        # current page before falling back to the all-recipes tab.
+        required_tab = RECIPE_TABS.get(recipe.tab_id)
+        if required_tab is None:
+            selected = self._search_recipe_panel(frame, recipe, selection_checked=True)
             if selected is not None:
                 return selected
+            if self.building in (HomeBuilding.COOKING_POT, HomeBuilding.COOKING_SHOP):
+                required_tab = "all_recipes"
 
         if required_tab is not None:
             hit = self.find_one(RECIPE_TAB_FEATURES[required_tab], box=self.box_of_screen(*RECIPE_TAB_BOX), frame=frame)
@@ -515,10 +436,10 @@ class ProductionBuildingTask(HomeBuildingTask):
             height, width = frame.shape[:2]
             x, y = hit.center()
             self.click(x / width, y / height, after_sleep=0.45)
-            if (selected := self._search_recipe_panel(self._next_production_frame(), product, tabbed=True)) is not None:
+            if (selected := self._search_recipe_panel(self._next_production_frame(), recipe)) is not None:
                 return selected
 
-        raise RecipeNotFoundError(f"Recipe details could not be verified: {product}")
+        raise RecipeNotFoundError(f"Recipe details could not be verified: {recipe.name}")
 
     def _quality_control(self, frame):
         for label, x, y in self._words(frame, QUALITY_SWITCH):
@@ -536,12 +457,12 @@ class ProductionBuildingTask(HomeBuildingTask):
         value = self._text(frame, (0.730, 0.735, 0.798, 0.789))
         return int(value) if value.isdecimal() else None
 
-    def _refresh_quality(self, product, target):
+    def _refresh_quality(self, recipe: HomeRecipe, target):
         control = None
 
         def at_priority(frame, priority=None):
             nonlocal control
-            if not self._on_product(frame, product):
+            if not self._on_recipe(frame, recipe):
                 return False
             found = self._quality_control(frame)
             if found is None or (priority is not None and found[0] != priority):

@@ -3,6 +3,7 @@
 from ok import Box, WaitFailedException
 
 from src.data.feature_list import FeatureList
+from src.data.home_buildings import HomeBuilding
 from src.data.page import page_home, page_home_building, page_main
 from src.icons import Icons
 from src.image.button_detector import ButtonThresholds
@@ -37,7 +38,7 @@ class HomeHatchTask(HomeBuildingTask):
 
     MAX_CLAIMS = 4
     MAX_BUILDINGS = 3
-    building_feature = FeatureList.home_hatch_station
+    building = HomeBuilding.HATCH_STATION
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

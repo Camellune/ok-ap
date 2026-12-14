@@ -1,4 +1,4 @@
-"""Edit product priorities and production quantities in the task settings."""
+"""Edit recipe priorities and production quantities in the task settings."""
 
 from ok import og
 from ok.core.events import communicate
@@ -14,14 +14,16 @@ from PySide6.QtWidgets import QHBoxLayout, QMenu, QSizePolicy, QVBoxLayout, QWid
 
 from src.core import queue_plans
 from src.core.user_data import PRODUCTION_PLANS_FILE
-from src.data.home_products import (
-    BUILDINGS,
-    HOME_PRODUCTS,
+from src.data.home_buildings import HomeBuilding
+from src.data.home_production_queue import (
     MAX_REQUESTED_QUANTITY,
     empty_production_row,
     migrate_production_rows,
     production_row_building,
+    production_row_recipe_key,
+    production_selection,
 )
+from src.data.home_recipes import HOME_RECIPES, RECIPES_BY_BUILDING
 from src.gui.queue_plan_dialogs import choose_plan_name, confirm_overwrite
 from src.tasks.home_orders.interface import OrderReadError
 
@@ -35,10 +37,10 @@ def _tr(text):
     return og.app.tr(text) if og.app is not None else text
 
 
-class _ProductChoice(ComboBox):
-    def __init__(self, building, product):
+class _RecipeChoice(ComboBox):
+    def __init__(self, building, recipe_key):
         super().__init__()
-        self.setPlaceholderText(_tr("选择产品"))
+        self.setPlaceholderText(_tr("选择配方"))
         self.setAccessibleName(self.placeholderText())
         self.setMinimumWidth(68)
         self.setStyleSheet("QComboBox { padding-left: 7px; } QComboBox::drop-down { width: 22px; }")
@@ -47,37 +49,37 @@ class _ProductChoice(ComboBox):
         self.menu = QMenu(self)
         self.menu.aboutToHide.connect(self.hidePopup)
         self.action_group = QActionGroup(self)
-        self.actions_by_product = {}
-        for key, (name, _) in BUILDINGS.items():
-            submenu = self.menu.addMenu(_tr(name))
-            for product_key, recipe in HOME_PRODUCTS.items():
-                if key in recipe.buildings:
-                    action = submenu.addAction(_tr(recipe.name))
-                    action.setData((key, product_key))
-                    action.setCheckable(True)
-                    self.action_group.addAction(action)
-                    self.actions_by_product[key, product_key] = action
+        self.actions_by_recipe = {}
+        for station, recipes in RECIPES_BY_BUILDING.items():
+            submenu = self.menu.addMenu(_tr(station.display_name))
+            for choice_key, recipe in recipes.items():
+                action = submenu.addAction(_tr(recipe.name))
+                selection = (station.value, choice_key)
+                action.setData(selection)
+                action.setCheckable(True)
+                self.action_group.addAction(action)
+                self.actions_by_recipe[selection] = action
         self.addItem("")
-        self.select_product(building, product)
+        self.select_recipe(building, recipe_key)
 
     def showPopup(self):
         self.menu.popup(self.mapToGlobal(self.rect().bottomLeft()))
 
-    def select_product(self, building, product):
-        self.selection = (building, product)
-        building_name = _tr(BUILDINGS[building][0]) if building in BUILDINGS else building
-        action = self.actions_by_product.get(self.selection)
+    def select_recipe(self, building, recipe_key):
+        self.selection = (building, recipe_key)
+        building_name = _tr(HomeBuilding(building).display_name) if building in RECIPES_BY_BUILDING else building
+        action = self.actions_by_recipe.get(self.selection)
         if action is not None:
             action.setChecked(True)
             name = action.text()
-        elif product:
-            recipe = HOME_PRODUCTS.get(product)
-            name = _tr("不可用 · {product}").format(product=_tr(recipe.name) if recipe else product)
+        elif recipe_key:
+            recipe = HOME_RECIPES.get(recipe_key)
+            name = _tr("不可用 · {recipe}").format(recipe=_tr(recipe.name) if recipe else recipe_key)
         else:
             name = self.placeholderText()
         label = f"{building_name} / {name}" if building_name else name
         self.setItemText(0, label)
-        self.setCurrentIndex(0 if building or product else -1)
+        self.setCurrentIndex(0 if building or recipe_key else -1)
         self.setToolTip(label)
         self.setAccessibleDescription(label)
 
@@ -88,9 +90,8 @@ class _ProductionRow(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.editor = editor
         self.index = index
-        product = value.get("product")
-        self.product = _ProductChoice(production_row_building(value), product if isinstance(product, str) else "")
-        self.product.action_group.triggered.connect(self._select_product)
+        self.recipe = _RecipeChoice(production_row_building(value), production_row_recipe_key(value))
+        self.recipe.action_group.triggered.connect(self._select_recipe)
 
         self.selection = QHBoxLayout(self)
         self.selection.setContentsMargins(0, 0, 0, 0)
@@ -98,7 +99,7 @@ class _ProductionRow(QWidget):
         self.rank = Label(str(index + 1), "secondary")
         self.rank.setFixedWidth(max(16, self.rank.fontMetrics().horizontalAdvance(str(length))))
         self.selection.addWidget(self.rank)
-        self.selection.addWidget(self.product, 1)
+        self.selection.addWidget(self.recipe, 1)
         amount = value.get("quantity", 1)
         self.quantity_field = NumberBox(amount if type(amount) is int else 1, minimum=1, maximum=MAX_REQUESTED_QUANTITY)
         self.quantity_field.setFixedWidth(144)
@@ -155,11 +156,11 @@ class _ProductionRow(QWidget):
         self.selection.addWidget(self.more_button)
         self.more_button.hide()
 
-    def has_product(self):
-        return self.product.selection in self.product.actions_by_product
+    def has_recipe(self):
+        return self.recipe.selection in self.recipe.actions_by_recipe
 
     def is_complete(self):
-        return self.has_product() and self.quantity.hasAcceptableInput()
+        return self.has_recipe() and self.quantity.hasAcceptableInput()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -171,10 +172,10 @@ class _ProductionRow(QWidget):
         self.row_actions.setVisible(actions_inline)
         self.more_button.setVisible(not actions_inline)
         if actions_inline:
-            self.product.setMinimumWidth(preferred_width)
+            self.recipe.setMinimumWidth(preferred_width)
         else:
             available = self.width() - fixed_width - self.more_button.width() - 3 * self.selection.spacing()
-            self.product.setMinimumWidth(min(preferred_width, max(44, available)))
+            self.recipe.setMinimumWidth(min(preferred_width, max(44, available)))
 
     def _action(self, layout, symbol, label, offset):
         button = Button(symbol, size="small")
@@ -185,18 +186,18 @@ class _ProductionRow(QWidget):
         layout.addWidget(button)
         return button
 
-    def _select_product(self, action):
+    def _select_recipe(self, action):
         if self.editor._can_edit(self):
-            building, product = action.data()
-            self.product.select_product(building, product)
-            self.editor._edit(self, building=building, product=product)
+            building, recipe_key = action.data()
+            self.recipe.select_recipe(building, recipe_key)
+            self.editor._edit(self, **production_selection(building, recipe_key))
 
     def refresh(self, editable):
-        self.product.setEnabled(editable)
-        self.quantity_field.setEnabled(editable and self.has_product())
+        self.recipe.setEnabled(editable)
+        self.quantity_field.setEnabled(editable and self.has_recipe())
         self.move_up.setEnabled(editable and 0 < self.index < len(self.editor._saved_rows))
         self.move_down.setEnabled(editable and self.index + 1 < len(self.editor._saved_rows))
-        self.remove.setEnabled(editable and (len(self.editor._entries) > 1 or any(self.product.selection)))
+        self.remove.setEnabled(editable and (len(self.editor._entries) > 1 or any(self.recipe.selection)))
         for button, action in self.menu_actions:
             action.setEnabled(button.isEnabled())
         self.more_button.setEnabled(any(action.isEnabled() for _, action in self.menu_actions))
@@ -216,7 +217,7 @@ class ProductionQueueEditor(ConfigEditor):
         column = text.layout()
         assert isinstance(column, QVBoxLayout)
         root.removeItem(self._control_box)
-        self.title_label.setText(_tr("产品队列"))
+        self.title_label.setText(_tr("配方队列"))
         self.rows = QVBoxLayout()
         self.rows.setSpacing(6)
         actions = QHBoxLayout()
@@ -330,7 +331,7 @@ class ProductionQueueEditor(ConfigEditor):
         self.message.hide()
         self._adding_row = True
         self._rebuild_rows()
-        self._entries[-1].product.setFocus()
+        self._entries[-1].recipe.setFocus()
 
     def _can_edit(self, row):
         return not self.task.enabled and row.index < len(self._entries) and self._entries[row.index] is row

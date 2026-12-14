@@ -17,24 +17,17 @@ from PySide6.QtWidgets import QApplication, QSpinBox
 
 from src.config import config
 from src.data.feature_list import FeatureList
-from src.data.home_products import (
-    BUILDINGS,
-    COOKING_POT,
-    COOKING_SHOP,
-    FURNACE,
-    HOME_PRODUCTS,
+from src.data.home_buildings import RECIPE_DIR, HomeBuilding
+from src.data.home_production_queue import (
     MAX_REQUESTED_QUANTITY,
-    MILL,
     QUEUE_KEY,
-    RESONANCE,
-    SMELTERY,
-    SPINNING_WHEEL,
-    TANNING_TABLE,
-    WEAVERY,
-    WORKBENCH,
-    WORKSHOP,
+    ProductionEntry,
+    ProductionStatus,
     empty_production_row,
+    production_row_building,
+    production_selection,
 )
+from src.data.home_recipes import HOME_RECIPES, RECIPES_BY_BUILDING
 from src.data.lang import get_lang_accessor
 from src.data.page import PageNotFoundError, page_home_building
 from src.gui import production_queue_editor
@@ -45,8 +38,6 @@ from src.tasks.home_production.buildings import (
     QUANTITY_ROW_Y,
     RECIPE_TAB_FEATURES,
     ProductionBuildingTask,
-    ProductionEntry,
-    ProductionStatus,
     RecipeNotFoundError,
 )
 from src.tasks.onetime import home_production_task
@@ -68,7 +59,7 @@ class ProductionQueueTests(unittest.TestCase):
         self.task.tr = lambda message: message
         self.info_updates = Mock()
         self.task.info_set = self.info_updates
-        self.worker = self.building(WORKSHOP)
+        self.worker = self.building(HomeBuilding.WORKSHOP)
 
     def building(self, kind):
         worker = ProductionBuildingTask(self.task, kind)
@@ -86,34 +77,61 @@ class ProductionQueueTests(unittest.TestCase):
         self.assertEqual(ProductionBuildingTask.__bases__, (HomeBuildingTask,))
         self.assertFalse(self.task.default_config[self.task.repeat_config_key])
         self.assertEqual(self.task.default_config[QUEUE_KEY], [])
-        self.assertEqual(len(BUILDINGS), 13)
-        self.assertEqual(len(HOME_PRODUCTS), 107)
-        self.assertEqual(HOME_PRODUCTS["charcoal"].buildings, (FURNACE, SMELTERY))
-        self.assertEqual(HOME_PRODUCTS["void_iron_ingot"].buildings, (SMELTERY,))
-        self.assertNotIn("elemental_kiln", BUILDINGS)
-        self.assertNotIn("hardwood", HOME_PRODUCTS)
-        self.assertEqual(HOME_PRODUCTS["wheat_flour"].buildings, (MILL,))
-        self.assertEqual(HOME_PRODUCTS["golden_wheat_bread"].buildings, (COOKING_POT, COOKING_SHOP))
-        self.assertIn(COOKING_POT, HOME_PRODUCTS["small_popo_cake"].buildings)
-        self.assertNotIn("medium_popo_cake", HOME_PRODUCTS)
-        self.assertNotIn("large_popo_cake", HOME_PRODUCTS)
-        self.assertNotIn("tomato_baked_eggs", HOME_PRODUCTS)
-        self.assertEqual(HOME_PRODUCTS["rolled_omelette"].buildings, (COOKING_SHOP,))
-        for key, (_, feature) in BUILDINGS.items():
+        self.assertEqual(len(RECIPES_BY_BUILDING), 13)
+        self.assertEqual(len(HOME_RECIPES), 107)
+        self.assertEqual(HOME_RECIPES["charcoal"].buildings, (HomeBuilding.FURNACE, HomeBuilding.SMELTERY))
+        self.assertEqual(HOME_RECIPES["void_iron_ingot"].buildings, (HomeBuilding.SMELTERY,))
+        self.assertNotIn("elemental_kiln", RECIPES_BY_BUILDING)
+        self.assertNotIn("hardwood", HOME_RECIPES)
+        self.assertEqual(HOME_RECIPES["wheat_flour"].buildings, (HomeBuilding.MILL,))
+        self.assertEqual(
+            HOME_RECIPES["golden_wheat_bread"].buildings, (HomeBuilding.COOKING_POT, HomeBuilding.COOKING_SHOP)
+        )
+        self.assertIn(HomeBuilding.COOKING_POT, HOME_RECIPES["small_popo_cake"].buildings)
+        self.assertNotIn("medium_popo_cake", HOME_RECIPES)
+        self.assertNotIn("large_popo_cake", HOME_RECIPES)
+        self.assertNotIn("tomato_baked_eggs", HOME_RECIPES)
+        for key in ("rolled_omelette", "friendship_dumplings"):
+            self.assertEqual(HOME_RECIPES[key].buildings, (HomeBuilding.COOKING_POT, HomeBuilding.COOKING_SHOP))
+            self.assertEqual(production_row_building({"product": key}), HomeBuilding.COOKING_SHOP)
+        for key in RECIPES_BY_BUILDING:
             worker = self.building(key)
-            self.assertEqual(worker.building, key)
-            self.assertEqual(worker.building_feature, feature)
-        for key in HOME_PRODUCTS:
-            self.assertIn(f"home_recipe_{key}", FeatureList.__members__)
+            self.assertIs(worker.building, key)
+            self.assertIs(worker.building.template, key.feature)
+        for recipe in HOME_RECIPES.values():
+            assert recipe.icon is not None
+            self.assertTrue((RECIPE_DIR / "icons" / recipe.icon).is_file())
         self.queue_config[QUEUE_KEY] = [{"product": ORNAMENT, "maximum": True, "quantity": 3}]
-        self.assertEqual(self.task._configured_entries(), [ProductionEntry(WORKSHOP, ORNAMENT, 3)])
+        self.assertEqual(self.task._configured_entries(), [ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 3)])
+
+    def test_persisted_keys_are_resolved_at_the_queue_boundary(self):
+        row = {"building": "workshop", "product": ORNAMENT, "quantity": 2}
+        (entry,) = self.task.production_entries([json.loads(json.dumps(row))])
+        self.assertIs(entry.building, HomeBuilding.WORKSHOP)
+        self.assertIs(type(entry.selection[0]), str)
+        self.assertEqual(entry.selection, ("workshop", ORNAMENT, 2))
+        self.assertIs(entry.recipe, HOME_RECIPES[ORNAMENT])
+        self.assertEqual({**production_selection(*entry.selection[:2]), "quantity": entry.quantity}, row)
+        self.assertEqual(json.loads(json.dumps(entry.building)), "workshop")
+        for key in ("forge", "hatch_station", "dry_field", "unknown_building"):
+            with self.subTest(building=key), self.assertRaisesRegex(OrderReadError, "选择建筑"):
+                self.task.production_entries([{**row, "building": key}])
+        with self.assertRaises(ValueError):
+            self.building(HomeBuilding.FORGE)
+
+    def test_recipe_selection_does_not_accept_item_ids_or_output_rows(self):
+        recipe = HOME_RECIPES["wheat_flour"]
+        output = recipe.products[1]
+        for invalid in (recipe.recipe_id, output.product_id, output.item.item_id, output.item.name, "400102", []):
+            with self.subTest(value=invalid), self.assertRaisesRegex(OrderReadError, "选择配方"):
+                self.task.production_entries([{"building": "mill", "product": invalid, "quantity": 1}])
 
     def test_blank_and_incompatible_selections(self):
         rows = self.queue_config[QUEUE_KEY] = [empty_production_row()]
         with self.assertRaisesRegex(OrderReadError, "选择建筑"):
             self.task._configured_entries()
-        rows[0].update(building=WORKBENCH, product=ORNAMENT)
-        with self.assertRaisesRegex(OrderReadError, "选择产品"):
+        rows[0].update(building=HomeBuilding.WORKBENCH, product=ORNAMENT)
+        with self.assertRaisesRegex(OrderReadError, "选择配方"):
             self.task._configured_entries()
         rows[0].update(product="softwood_board")
         self.assertEqual(self.task._configured_entries()[0].quantity, 1)
@@ -124,10 +142,10 @@ class ProductionQueueTests(unittest.TestCase):
             self.task._configured_entries()
 
     def test_quality_switch_refreshes_without_changing_quantity(self):
-        task = self.building(COOKING_POT)
+        task = self.building(HomeBuilding.COOKING_POT)
         task.click = Mock()
         task.sleep = Mock()
-        task._on_product = Mock(return_value=True)
+        task._on_recipe = Mock(return_value=True)
         task._quantity = Mock(side_effect=AssertionError("Refreshing quality should leave the quantity alone"))
         high = [("优先高品质食材", 0.685, 0.510)]
         low = [("低品質食材を優先", 0.686, 0.510)]
@@ -145,14 +163,14 @@ class ProductionQueueTests(unittest.TestCase):
                 task.click.reset_mock()
                 task.loop = Mock(side_effect=frames)
                 task._words = Mock(side_effect=lambda frame, region: frame if region == QUALITY_SWITCH else [])
-                task._refresh_quality("golden_wheat_bread", target)
+                task._refresh_quality(HOME_RECIPES["golden_wheat_bread"], target)
                 self.assertEqual(task.click.call_args_list, clicks)
 
     def test_cooking_checks_red_before_reading_max(self):
-        task = self.building(COOKING_SHOP)
+        task = self.building(HomeBuilding.COOKING_SHOP)
         task._make_room = Mock(return_value=(object(), False))
-        task._open_product = Mock()
-        task._on_product = Mock(return_value=True)
+        task._open_recipe = Mock()
+        task._on_recipe = Mock(return_value=True)
         task._quality_control = lambda frame: (frame, 0.685, 0.510)
 
         for selections, maximum, failure in (
@@ -162,11 +180,11 @@ class ProductionQueueTests(unittest.TestCase):
             ([("high", True), ("low", False), ("high", True)], None, "after restoring high quality"),
         ):
             with self.subTest(selections=selections, maximum=maximum):
-                entry = ProductionEntry(COOKING_SHOP, "rolled_omelette", 10, scheduled=7)
+                entry = ProductionEntry(HomeBuilding.COOKING_SHOP, "rolled_omelette", 10, scheduled=7)
                 steps = Mock()
                 red_checks = iter(red for _, red in selections)
 
-                def refresh(_product, priority):
+                def refresh(_recipe, priority):
                     steps.switch(priority)
                     return priority
 
@@ -201,8 +219,8 @@ class ProductionQueueTests(unittest.TestCase):
                 self.assertEqual(entry.status is ProductionStatus.OUT_OF_MATERIALS, maximum is None and failure is None)
 
     def test_next_cooking_batch_refreshes_after_the_previous_batch_is_queued(self):
-        task = self.building(COOKING_SHOP)
-        task._open_product = Mock()
+        task = self.building(HomeBuilding.COOKING_SHOP)
+        task._open_recipe = Mock()
 
         for colors, collections, shortage in (
             ([False, False, False], [False, False], False),
@@ -211,12 +229,12 @@ class ProductionQueueTests(unittest.TestCase):
             ([False, True, True, False, False], [False, True, False], False),
         ):
             with self.subTest(colors=colors, collections=collections):
-                entry = ProductionEntry(COOKING_SHOP, "rolled_omelette", 5)
+                entry = ProductionEntry(HomeBuilding.COOKING_SHOP, "rolled_omelette", 5)
                 steps = Mock()
                 red_checks = iter(colors)
                 task._make_room = Mock(side_effect=[(object(), collected) for collected in collections])
 
-                def refresh(_product, priority):
+                def refresh(_recipe, priority):
                     steps.switch(priority, entry.scheduled)
                     return priority
 
@@ -260,10 +278,10 @@ class ProductionQueueTests(unittest.TestCase):
                 self.assertEqual(entry.status is ProductionStatus.OUT_OF_MATERIALS, shortage)
 
     def test_station_stops_switching_quality_after_its_last_batch(self):
-        task = self.building(COOKING_SHOP)
-        entry = ProductionEntry(COOKING_SHOP, "rolled_omelette", task.QUEUE_CAPACITY + 1)
+        task = self.building(HomeBuilding.COOKING_SHOP)
+        entry = ProductionEntry(HomeBuilding.COOKING_SHOP, "rolled_omelette", task.QUEUE_CAPACITY + 1)
         task._make_room = Mock(return_value=(object(), False))
-        task._open_product = Mock()
+        task._open_recipe = Mock()
         task._refresh_quality = Mock()
         task._has_red_ingredient_count = Mock(return_value=False)
 
@@ -275,38 +293,38 @@ class ProductionQueueTests(unittest.TestCase):
         task._schedule_in_building(entry)
 
         expected = ["high", "low"] * (task.QUEUE_CAPACITY - 1) + ["high"]
-        self.assertEqual(task._refresh_quality.call_args_list, [call(entry.product, mode) for mode in expected])
+        self.assertEqual(task._refresh_quality.call_args_list, [call(entry.recipe, mode) for mode in expected])
         self.assertEqual(entry.scheduled, task.QUEUE_CAPACITY)
 
     def test_ordinary_recipe_with_red_ingredients_skips_max(self):
-        task = self.building(WORKSHOP)
-        entry = ProductionEntry(WORKSHOP, ORNAMENT, 10)
+        task = self.building(HomeBuilding.WORKSHOP)
+        entry = ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 10)
         frame = object()
         task._make_room = Mock(return_value=(frame, False))
-        task._open_product = Mock(return_value=frame)
+        task._open_recipe = Mock(return_value=frame)
         task._refresh_quality = Mock()
         task._has_red_ingredient_count = Mock(return_value=True)
         task._enqueue_batch = Mock()
 
         task._schedule_in_building(entry)
-        task._open_product.assert_called_once_with(frame, ORNAMENT)
+        task._open_recipe.assert_called_once_with(frame, entry.recipe)
         task._has_red_ingredient_count.assert_called_once_with(frame)
         task._refresh_quality.assert_not_called()
         task._enqueue_batch.assert_not_called()
         self.assertIs(entry.status, ProductionStatus.OUT_OF_MATERIALS)
 
     def test_red_ingredients_after_max_use_the_shortage_flow(self):
-        for building, product, qualities in (
-            (WEAVERY, "cloud_cotton_cloth", []),
-            (COOKING_SHOP, "warming_stew", ["high", "low"]),
+        for building, recipe_key, qualities in (
+            (HomeBuilding.WEAVERY, "cloud_cotton_cloth", []),
+            (HomeBuilding.COOKING_SHOP, "warming_stew", ["high", "low"]),
         ):
             with self.subTest(building=building):
                 task = self.building(building)
                 frame, low = object(), object()
-                entry = ProductionEntry(building, product, 1)
+                entry = ProductionEntry(building, recipe_key, 1)
                 task._entry = entry
                 task._make_room = Mock(return_value=(frame, False))
-                task._open_product = Mock(return_value=frame)
+                task._open_recipe = Mock(return_value=frame)
                 task._refresh_quality = Mock(side_effect=[frame, low])
                 task._has_red_ingredient_count = Mock(side_effect=lambda value: value is low)
                 task._wait_quantity_preview = Mock(return_value=(frame, 0))
@@ -316,19 +334,19 @@ class ProductionQueueTests(unittest.TestCase):
 
                 task.click.assert_called_once_with(0.865, QUANTITY_ROW_Y, after_sleep=0.4)
                 self.assertEqual(
-                    task._refresh_quality.call_args_list, [call(product, quality) for quality in qualities]
+                    task._refresh_quality.call_args_list, [call(entry.recipe, quality) for quality in qualities]
                 )
                 self.assertEqual(entry.scheduled, 0)
                 self.assertIs(entry.status, ProductionStatus.OUT_OF_MATERIALS)
 
     def test_load_config_keeps_numbers_and_discards_legacy_mode_and_placeholders(self):
         saved = {"product": ORNAMENT, "quantity": 3, "maximum": True}
-        partial = {**empty_production_row(), "building": WORKBENCH}
+        partial = {**empty_production_row(), "building": HomeBuilding.WORKBENCH}
         retired = [
-            {"building": WORKBENCH, "product": product, "quantity": 5}
-            for product in ("shalulu_ritual_weapon", "shalulu_ritual_bonfire", "world_tree_wedge")
+            {"building": HomeBuilding.WORKBENCH, "product": recipe_key, "quantity": 5}
+            for recipe_key in ("shalulu_ritual_weapon", "shalulu_ritual_bonfire", "world_tree_wedge")
         ]
-        retired.append({"building": COOKING_POT, "product": "tomato_baked_eggs", "quantity": 2})
+        retired.append({"building": HomeBuilding.COOKING_POT, "product": "tomato_baked_eggs", "quantity": 2})
         retired.extend(
             [
                 {**empty_production_row(), "building": "elemental_kiln"},
@@ -362,9 +380,9 @@ class ProductionQueueTests(unittest.TestCase):
         ):
             cascade_dropdown_patch.install_cascade_dropdown_patch()
             self.task.load_config()
-            row = {**empty_production_row(), "building": WORKSHOP, "product": ORNAMENT}
+            row = {**empty_production_row(), "building": HomeBuilding.WORKSHOP, "product": ORNAMENT}
             self.queue_config[QUEUE_KEY] = [row]
-            self.task._publish_progress([ProductionEntry(WORKSHOP, ORNAMENT, 1, scheduled=1)])
+            self.task._publish_progress([ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 1, scheduled=1)])
             self.task.info["1. 灵角摆饰"] = "1 / 1"
             detail = TaskDetail()
             detail.show_task(self.task, is_trigger=False)
@@ -389,34 +407,40 @@ class ProductionQueueTests(unittest.TestCase):
             self.assertEqual(self.queue_config[QUEUE_KEY], [])
             self.assertFalse(self.task.info)
             placeholder = editor._entries[0]
-            submenu = {action.text(): action.menu() for action in placeholder.product.menu.actions()}
+            submenu = {action.text(): action.menu() for action in placeholder.recipe.menu.actions()}
             workbench, workshop = submenu["工作台"], submenu["工作室"]
             self.assertEqual([workbench.title(), workshop.title()], ["工作台", "工作室"])
             self.assertEqual(len(submenu["磨坊"].actions()), 7)
             self.assertIn(
-                (COOKING_POT, "golden_wheat_bread"), [action.data() for action in submenu["烹饪锅"].actions()]
+                (HomeBuilding.COOKING_POT, "golden_wheat_bread"),
+                [action.data() for action in submenu["烹饪锅"].actions()],
             )
-            self.assertIn((COOKING_SHOP, "rolled_omelette"), [action.data() for action in submenu["料理铺"].actions()])
+            self.assertIn(
+                (HomeBuilding.COOKING_SHOP, "rolled_omelette"),
+                [action.data() for action in submenu["料理铺"].actions()],
+            )
             self.assertEqual(
                 {action.data()[1] for action in submenu["熔炉"].actions()},
                 {"charcoal", "wind_copper_ingot", "bronze_ingot", "dust_stone_brick"},
             )
-            self.assertNotIn((WORKBENCH, ORNAMENT), [action.data() for action in workbench.actions()])
-            ornament = next(action for action in workshop.actions() if action.data() == (WORKSHOP, ORNAMENT))
+            self.assertNotIn((HomeBuilding.WORKBENCH, ORNAMENT), [action.data() for action in workbench.actions()])
+            ornament = next(
+                action for action in workshop.actions() if action.data() == (HomeBuilding.WORKSHOP, ORNAMENT)
+            )
             workshop.menuAction().hover()
             self.assertEqual(self.queue_config[QUEUE_KEY], [])
             changes = []
             editor.value_changed.connect(changes.append)
             ornament.trigger()
             self.assertEqual(changes, [[row]])
-            self.assertEqual(placeholder.product.currentText(), "工作室 / 灵角摆饰")
+            self.assertEqual(placeholder.recipe.currentText(), "工作室 / 灵角摆饰")
             self.assertTrue(ornament.isChecked())
             self.assertEqual(placeholder.quantity.buttonSymbols(), QSpinBox.ButtonSymbols.NoButtons)
             placeholder.quantity_field.plus_button.click()
             self.assertEqual(self.queue_config[QUEUE_KEY][0]["quantity"], MAX_REQUESTED_QUANTITY)
             placeholder.quantity_field.minus_button.click()
             self.assertEqual(self.queue_config[QUEUE_KEY][0]["quantity"], 1)
-            self.task._publish_progress([ProductionEntry(WORKSHOP, ORNAMENT, 1, scheduled=1)])
+            self.task._publish_progress([ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 1, scheduled=1)])
             self.task.info["1. 灵角摆饰"] = "1 / 1"
             detail.reset_button.click()
             placeholder.quantity.setValue(2)
@@ -428,7 +452,7 @@ class ProductionQueueTests(unittest.TestCase):
             self.assertEqual(self.task.production_progress, ())
             self.assertFalse(self.task.info)
             self.assertEqual(len(editor._entries), 1)
-            self.assertEqual(editor._entries[0].product.currentIndex(), -1)
+            self.assertEqual(editor._entries[0].recipe.currentIndex(), -1)
 
     def test_named_plan_restores_priority_quantity_and_repeat_after_reset(self):
         app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
@@ -443,8 +467,8 @@ class ProductionQueueTests(unittest.TestCase):
             cascade_dropdown_patch.install_cascade_dropdown_patch()
             self.task.load_config()
             self.queue_config[QUEUE_KEY] = [
-                {"building": WORKSHOP, "product": ORNAMENT, "quantity": 2},
-                {"building": WORKBENCH, "product": "softwood_board", "quantity": 5},
+                {"building": HomeBuilding.WORKSHOP, "product": ORNAMENT, "quantity": 2},
+                {"building": HomeBuilding.WORKBENCH, "product": "softwood_board", "quantity": 5},
             ]
             detail = TaskDetail()
             detail.show_task(self.task, is_trigger=False)
@@ -476,14 +500,14 @@ class ProductionQueueTests(unittest.TestCase):
             self.assertTrue(switch.switch_button.isChecked())
 
             legacy_rows = [{**row, "continuous": True} for row in saved]
-            legacy_rows.insert(1, {"building": WORKBENCH, "product": "world_tree_wedge", "quantity": 1})
+            legacy_rows.insert(1, {"building": HomeBuilding.WORKBENCH, "product": "world_tree_wedge", "quantity": 1})
             editor.plans_file.write_text(json.dumps({"常用": {"queue": legacy_rows}}), encoding="utf-8")
             editor.load_button.click()
             self.assertEqual(self.queue_config[QUEUE_KEY], saved)
             self.assertFalse(switch.switch_button.isChecked())
             self.assertEqual(editor._entries[0].quantity.value(), 5)
             self.assertEqual(editor._entries[1].quantity.value(), 2)
-            self.task._publish_progress([ProductionEntry(WORKBENCH, "softwood_board", 5, scheduled=5)])
+            self.task._publish_progress([ProductionEntry(HomeBuilding.WORKBENCH, "softwood_board", 5, scheduled=5)])
             editor.load_button.click()
             self.assertEqual(self.task.production_progress, ())
             self.assertEqual(editor._entries[0].quantity.value(), 5)
@@ -494,60 +518,50 @@ class ProductionQueueTests(unittest.TestCase):
             self.assertEqual(self.queue_config[QUEUE_KEY], saved)
 
     def test_recipe_location_uses_the_icon_and_verifies_each_candidate(self):
-        task = self.building(COOKING_SHOP)
+        task = self.building(HomeBuilding.COOKING_SHOP)
         frame = object()
         weaker = Box(560, 350, 52, 40, confidence=0.82)
         stronger = Box(688, 350, 52, 40, confidence=0.96)
-        task.box_of_screen = Mock()
-        task.find_feature = Mock(return_value=[weaker, stronger])
         task._words = Mock(side_effect=AssertionError("Recipe locations must not use OCR"))
         task.click_box = Mock()
         task._wait_view = Mock(side_effect=[OrderReadError("Different recipe"), frame])
-
-        self.assertIs(task._select_visible_recipe(frame, "small_popo_cake", tabbed=True), frame)
-
-        task.box_of_screen.assert_called_once_with(0.245, 0.225, 0.627, 0.861)
-        task.find_feature.assert_called_once_with(
-            FeatureList.home_recipe_small_popo_cake,
-            box=task.box_of_screen.return_value,
-            frame=frame,
-            threshold=0.70,
-            use_gray_scale=True,
-        )
+        with patch("src.tasks.home_production.buildings.find_recipe_cards", return_value=[stronger, weaker]) as find:
+            self.assertIs(task._select_visible_recipe(frame, HOME_RECIPES["small_popo_cake"]), frame)
+        find.assert_called_once_with(frame, HOME_RECIPES["small_popo_cake"], HomeBuilding.COOKING_SHOP)
         self.assertEqual(task.click_box.call_args_list, [call(stronger, after_sleep=0), call(weaker, after_sleep=0)])
 
     def test_cooking_searches_the_open_page_before_looking_for_the_all_tab(self):
-        task = self.building(COOKING_SHOP)
-        product = "wheat_and_thigh_layers"
+        task = self.building(HomeBuilding.COOKING_SHOP)
+        recipe = HOME_RECIPES["wheat_and_thigh_layers"]
         initial, all_recipes, selected = np.zeros((1080, 1920, 3), dtype=np.uint8), object(), object()
         tab = Box(688, 165, 32, 34)
         all_click = call(704 / 1920, 182 / 1080, after_sleep=0.45)
-        task._on_product = Mock(return_value=False)
+        task._on_recipe = Mock(return_value=False)
         task.find_one = Mock(return_value=tab)
         task._words = Mock(side_effect=AssertionError("Tab locations must not use OCR"))
         task.click = Mock()
         task._next_production_frame = Mock(return_value=all_recipes)
         task._search_recipe_panel = Mock(return_value=selected)
-        self.assertIs(task._open_product(initial, product), selected)
+        self.assertIs(task._open_recipe(initial, recipe), selected)
         task.find_one.assert_not_called()
         task.click.assert_not_called()
-        task._search_recipe_panel.assert_called_once_with(initial, product, tabbed=True, selection_checked=True)
+        task._search_recipe_panel.assert_called_once_with(initial, recipe, selection_checked=True)
 
         task._search_recipe_panel.reset_mock()
         task._search_recipe_panel.side_effect = [None, selected]
-        self.assertIs(task._open_product(initial, product), selected)
+        self.assertIs(task._open_recipe(initial, recipe), selected)
         self.assertEqual(task.find_one.call_args.args, (RECIPE_TAB_FEATURES["all_recipes"],))
         self.assertEqual(task.click.call_args_list, [all_click])
         self.assertEqual(
             task._search_recipe_panel.call_args_list,
-            [call(initial, product, tabbed=True, selection_checked=True), call(all_recipes, product, tabbed=True)],
+            [call(initial, recipe, selection_checked=True), call(all_recipes, recipe)],
         )
 
         task.click.reset_mock()
         task.find_one.return_value = None
         task._search_recipe_panel.side_effect = [None]
         with self.assertRaisesRegex(RecipeNotFoundError, "all_recipes"):
-            task._open_product(initial, product)
+            task._open_recipe(initial, recipe)
         task.click.assert_not_called()
 
     def test_recipe_search_scrolls_by_visible_rows_and_checks_the_bottom_page(self):
@@ -557,22 +571,23 @@ class ProductionQueueTests(unittest.TestCase):
         last = first.copy()
         last[30:52, 26:43] = 200
         initial = object()
-        for building, product, tabbed, page_scroll in (
-            (COOKING_SHOP, "small_popo_cake", True, -18),
-            (MILL, "salt", False, -16),
-            (RESONANCE, "unopened_special_memory", True, -16),
-            (SMELTERY, "charcoal", False, -21),
+        for building, recipe_key, tabbed, page_scroll in (
+            (HomeBuilding.COOKING_SHOP, "small_popo_cake", True, -18),
+            (HomeBuilding.MILL, "salt", False, -16),
+            (HomeBuilding.RESONANCE, "unopened_special_memory", True, -16),
+            (HomeBuilding.SMELTERY, "charcoal", False, -21),
         ):
             with self.subTest(building=building):
                 task = self.building(building)
-                task._on_product = Mock(return_value=False)
+                task._on_recipe = Mock(return_value=False)
                 task._select_visible_recipe = Mock(return_value=None)
                 task._next_production_frame = Mock(
                     side_effect=[last, middle, first, first.copy(), first, last, last.copy()]
                 )
                 task.scroll_relative = Mock()
 
-                self.assertIsNone(task._search_recipe_panel(initial, product, tabbed=tabbed))
+                self.assertEqual(building.has_recipe_tabs, tabbed)
+                self.assertIsNone(task._search_recipe_panel(initial, HOME_RECIPES[recipe_key]))
                 up = call(0.46, 0.49, 90, after_sleep=0.35)
                 down = call(0.46, 0.49, page_scroll, after_sleep=0.30)
                 self.assertEqual(task.scroll_relative.call_args_list, [up, up, up, down, down])
@@ -580,21 +595,21 @@ class ProductionQueueTests(unittest.TestCase):
                 self.assertIs(task._select_visible_recipe.call_args.args[0], last)
 
     def test_resonance_searches_the_open_all_page_without_switching_tabs(self):
-        task = self.building(RESONANCE)
-        product = "precious_starbond_card"
+        task = self.building(HomeBuilding.RESONANCE)
+        recipe = HOME_RECIPES["precious_starbond_card"]
         initial, selected = object(), object()
-        task._on_product = Mock(return_value=False)
+        task._on_recipe = Mock(return_value=False)
         task._words = Mock()
         task.click = Mock()
         task._search_recipe_panel = Mock(return_value=selected)
-        self.assertIs(task._open_product(initial, product), selected)
-        task._search_recipe_panel.assert_called_once_with(initial, product, tabbed=True, selection_checked=True)
+        self.assertIs(task._open_recipe(initial, recipe), selected)
+        task._search_recipe_panel.assert_called_once_with(initial, recipe, selection_checked=True)
 
         task._search_recipe_panel.reset_mock()
         task._search_recipe_panel.return_value = None
         with self.assertRaisesRegex(RecipeNotFoundError, "Recipe details"):
-            task._open_product(initial, product)
-        task._search_recipe_panel.assert_called_once_with(initial, product, tabbed=True, selection_checked=True)
+            task._open_recipe(initial, recipe)
+        task._search_recipe_panel.assert_called_once_with(initial, recipe, selection_checked=True)
         task._words.assert_not_called()
         task.click.assert_not_called()
 
@@ -609,8 +624,8 @@ class ProductionQueueTests(unittest.TestCase):
     def test_busy_building_icons_are_matched_once_per_visible_cell(self):
         frame = np.zeros((1080, 1920, 3), dtype=np.uint8)
         for kind, feature in (
-            (COOKING_POT, FeatureList.home_building_pot),
-            (COOKING_SHOP, FeatureList.home_building_kitchen),
+            (HomeBuilding.COOKING_POT, FeatureList.home_building_pot),
+            (HomeBuilding.COOKING_SHOP, FeatureList.home_building_kitchen),
         ):
             with self.subTest(building=kind):
                 task = self.building(kind)
@@ -625,8 +640,8 @@ class ProductionQueueTests(unittest.TestCase):
                 task.find_feature.assert_called_with(feature, box=area, frame=frame, threshold=0.8)
 
     def test_unchanged_queue_cannot_confirm_a_new_batch(self):
-        task = self.building(WORKSHOP)
-        task._open_product = Mock()
+        task = self.building(HomeBuilding.WORKSHOP)
+        task._open_recipe = Mock()
         task._has_red_ingredient_count = Mock(return_value=False)
         task._make_room = Mock(return_value=(object(), False))
         task._require_building = Mock()
@@ -642,7 +657,7 @@ class ProductionQueueTests(unittest.TestCase):
             after_start(amount)
 
         task._enqueue_batch = Mock(side_effect=enqueue)
-        entry = ProductionEntry(WORKSHOP, ORNAMENT, 2)
+        entry = ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 2)
         task._schedule_in_building(entry)
         self.assertIs(entry.status, ProductionStatus.UNCONFIRMED)
         self.assertFalse(entry.needs_batch)
@@ -651,8 +666,8 @@ class ProductionQueueTests(unittest.TestCase):
         task._new_slot_quantity.assert_not_called()
 
     def test_new_batch_reads_only_the_newly_occupied_slot(self):
-        task = self.building(MILL)
-        entry = ProductionEntry(MILL, "tomato_sauce", 1)
+        task = self.building(HomeBuilding.MILL)
+        entry = ProductionEntry(HomeBuilding.MILL, "tomato_sauce", 1)
         preview, unchanged, transitioning, stable = (object() for _ in range(4))
         task._require_building = Mock()
         task._count_idle_slots = Mock(side_effect=[3, 3, 2, 2])
@@ -672,7 +687,7 @@ class ProductionQueueTests(unittest.TestCase):
         task._new_slot_quantity.assert_called_once_with(stable, 1)
 
     def test_waits_for_a_preexisting_batch_to_finish_when_the_queue_is_full(self):
-        task = self.building(WORKSHOP)
+        task = self.building(HomeBuilding.WORKSHOP)
         frame = object()
         task._wait_queue = Mock(return_value=(frame, 0))
         task.wait_click_feature = Mock(return_value=False)
@@ -688,7 +703,7 @@ class ProductionQueueTests(unittest.TestCase):
         )
 
     def test_one_click_confirms_multiple_finished_batches_collected_at_the_cooking_shop(self):
-        task = self.building(COOKING_SHOP)
+        task = self.building(HomeBuilding.COOKING_SHOP)
         frames = [object() for _ in range(5)]
         task.loop = Mock(side_effect=[frames[:2], frames[2:]])
         task._require_building = Mock()
@@ -709,8 +724,8 @@ class ProductionQueueTests(unittest.TestCase):
         task._new_slot_quantity.assert_not_called()
 
     def test_worker_tries_both_visible_buildings_when_the_first_is_busy(self):
-        task = self.building(WORKBENCH)
-        entry = ProductionEntry(WORKBENCH, "softwood_board", 2)
+        task = self.building(HomeBuilding.WORKBENCH)
+        entry = ProductionEntry(HomeBuilding.WORKBENCH, "softwood_board", 2)
         first, next_tile, refreshed = (object() for _ in range(3))
         task._next_production_frame = Mock()
         task._on_building = Mock(return_value=False)
@@ -738,7 +753,7 @@ class ProductionQueueTests(unittest.TestCase):
 
     def test_scan_falls_back_to_the_top_only_after_checking_the_current_page(self):
         task = self.worker
-        entry = ProductionEntry(WORKSHOP, ORNAMENT, 1)
+        entry = ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 1)
         task._next_production_frame = Mock()
         task._on_building = Mock(return_value=False)
         task._return_to_building_list = Mock()
@@ -776,10 +791,10 @@ class ProductionQueueTests(unittest.TestCase):
             self.worker._scroll_building_list.call_args_list, [call(down=False), call(down=True), call(down=True)]
         )
 
-    def test_repeat_retries_missing_recipes_after_other_products_in_original_order(self):
+    def test_repeat_retries_missing_recipes_after_other_entries_in_original_order(self):
         task = self.task
-        first = ProductionEntry(COOKING_SHOP, "wheat_and_thigh_layers", 1)
-        second = ProductionEntry(WORKSHOP, ORNAMENT, 1)
+        first = ProductionEntry(HomeBuilding.COOKING_SHOP, "wheat_and_thigh_layers", 1)
+        second = ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 1)
         task.config[task.repeat_config_key] = True
         task._configured_entries = Mock(return_value=[first, second])
         task.loop = Mock(return_value=[None, None, None])
@@ -787,8 +802,8 @@ class ProductionQueueTests(unittest.TestCase):
         events = []
 
         def produce(entry):
-            events.append(entry.product)
-            if events == [first.product]:
+            events.append(entry.recipe)
+            if events == [first.recipe]:
                 entry.status = ProductionStatus.RECIPE_NOT_FOUND
             else:
                 entry.scheduled += 1
@@ -801,14 +816,16 @@ class ProductionQueueTests(unittest.TestCase):
         ) as worker_class:
             task.run()
 
-        self.assertEqual(worker_class.call_args_list, [call(task, COOKING_SHOP), call(task, WORKSHOP)])
-        self.assertEqual(events, [first.product, second.product, first.product])
+        self.assertEqual(
+            worker_class.call_args_list, [call(task, HomeBuilding.COOKING_SHOP), call(task, HomeBuilding.WORKSHOP)]
+        )
+        self.assertEqual(events, [first.recipe, second.recipe, first.recipe])
         task.sleep.assert_called_once_with(8)
 
-    def test_disabled_repeat_checks_each_product_once_even_if_queues_are_busy(self):
+    def test_disabled_repeat_checks_each_recipe_once_even_if_queues_are_busy(self):
         task = self.task
-        first = ProductionEntry(COOKING_SHOP, "wheat_and_thigh_layers", 1)
-        second = ProductionEntry(COOKING_SHOP, "warming_stew", 1)
+        first = ProductionEntry(HomeBuilding.COOKING_SHOP, "wheat_and_thigh_layers", 1)
+        second = ProductionEntry(HomeBuilding.COOKING_SHOP, "warming_stew", 1)
         task._configured_entries = Mock(return_value=[first, second])
         task.loop = Mock(return_value=[None, None, None])
         task.sleep = Mock()
@@ -816,33 +833,33 @@ class ProductionQueueTests(unittest.TestCase):
         worker.produce.side_effect = lambda entry: setattr(entry, "status", ProductionStatus.BUSY)
         with patch.object(home_production_task, "ProductionBuildingTask", return_value=worker) as worker_class:
             task.run()
-        worker_class.assert_called_once_with(task, COOKING_SHOP)
+        worker_class.assert_called_once_with(task, HomeBuilding.COOKING_SHOP)
         self.assertEqual(worker.produce.call_args_list, [call(first), call(second)])
         task.sleep.assert_not_called()
 
     def test_queue_read_failure_requests_a_retry_without_remembering_the_building(self):
-        task = self.building(COOKING_SHOP)
-        entry = ProductionEntry(COOKING_SHOP, "warming_stew", 2)
+        task = self.building(HomeBuilding.COOKING_SHOP)
+        entry = ProductionEntry(HomeBuilding.COOKING_SHOP, "warming_stew", 2)
         task._entry = entry
         task._make_room = Mock(side_effect=OrderReadError("queue not available"))
         self.assertIsNone(task.process_building())
         self.assertIs(entry.status, ProductionStatus.READ_FAILED)
         self.assertTrue(entry.needs_batch)
 
-    def test_workbench_and_workshop_only_search_the_products_tab(self):
+    def test_workbench_and_workshop_only_search_the_recipe_tab(self):
         initial, tab_frame = np.zeros((1080, 1920, 3), dtype=np.uint8), object()
-        for building, product, tab in (
-            (WORKBENCH, "soft_fleece_scarf", "merchandise"),
-            (WORKBENCH, "large_seeking_totem", "adventure"),
-            (WORKSHOP, ORNAMENT, "merchandise"),
-            (WORKSHOP, "fengrang_compass", "adventure"),
+        for building, recipe_key, tab in (
+            (HomeBuilding.WORKBENCH, "soft_fleece_scarf", "merchandise"),
+            (HomeBuilding.WORKBENCH, "large_seeking_totem", "adventure"),
+            (HomeBuilding.WORKSHOP, ORNAMENT, "merchandise"),
+            (HomeBuilding.WORKSHOP, "fengrang_compass", "adventure"),
         ):
-            with self.subTest(building=building, product=product):
+            with self.subTest(building=building, recipe_key=recipe_key):
                 task = self.building(building)
-                entry = ProductionEntry(building, product, 2)
+                entry = ProductionEntry(building, recipe_key, 2)
                 task._entry = entry
                 task._make_room = Mock(return_value=(initial, False))
-                task._on_product = Mock(return_value=False)
+                task._on_recipe = Mock(return_value=False)
                 task._search_recipe_panel = Mock(return_value=None)
                 task._next_production_frame = Mock(return_value=tab_frame)
                 task.find_one = Mock(return_value=Box(898, 165, 36, 34))
@@ -851,7 +868,7 @@ class ProductionQueueTests(unittest.TestCase):
                 task.process_building()
                 task.click.assert_called_once_with(916 / 1920, 182 / 1080, after_sleep=0.45)
                 self.assertEqual(task.find_one.call_args.args, (RECIPE_TAB_FEATURES[tab],))
-                task._search_recipe_panel.assert_called_once_with(tab_frame, product, tabbed=True)
+                task._search_recipe_panel.assert_called_once_with(tab_frame, entry.recipe)
                 self.assertIs(entry.status, ProductionStatus.RECIPE_NOT_FOUND)
                 self.assertTrue(entry.needs_batch)
 
@@ -867,7 +884,7 @@ class ProductionQueueTests(unittest.TestCase):
 
     def test_progress_counts_confirmed_quantities_and_stops_at_the_scheduled_goal(self):
         task = self.task
-        self.queue_config[QUEUE_KEY] = [{"building": WORKSHOP, "product": ORNAMENT, "quantity": 2}]
+        self.queue_config[QUEUE_KEY] = [{"building": HomeBuilding.WORKSHOP, "product": ORNAMENT, "quantity": 2}]
         task.config[task.repeat_config_key] = True
         task.sleep = Mock()
         task.loop = Mock(return_value=[None, None, None])
@@ -890,7 +907,7 @@ class ProductionQueueTests(unittest.TestCase):
                 )
 
     def test_large_target_uses_a_numeric_goal_and_stops_scheduling_at_it(self):
-        entry = ProductionEntry(WORKSHOP, ORNAMENT, MAX_REQUESTED_QUANTITY, scheduled=12)
+        entry = ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, MAX_REQUESTED_QUANTITY, scheduled=12)
         self.task._publish_progress([entry])
         self.assertEqual(self.task.production_progress[0][1:3], (f"12 / {MAX_REQUESTED_QUANTITY}", "已排产"))
         self.assertTrue(entry.needs_batch)
@@ -898,8 +915,8 @@ class ProductionQueueTests(unittest.TestCase):
         self.assertFalse(entry.needs_batch)
 
     def test_matching_open_building_can_be_reused_without_scanning(self):
-        task = self.building(WORKSHOP)
-        entry = ProductionEntry(WORKSHOP, ORNAMENT, 1)
+        task = self.building(HomeBuilding.WORKSHOP)
+        entry = ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 1)
         task.next_frame = Mock(return_value=object())
         task._on_building = Mock(return_value=True)
         task.process_building = Mock(side_effect=lambda: setattr(entry, "scheduled", entry.quantity))
@@ -912,7 +929,7 @@ class ProductionQueueTests(unittest.TestCase):
         task._scroll_building_list.assert_not_called()
 
     def test_opening_management_failure_does_not_scroll_or_click(self):
-        task = self.building(WORKSHOP)
+        task = self.building(HomeBuilding.WORKSHOP)
         task.next_frame = Mock(return_value=object())
         task._on_building = Mock(return_value=False)
         task._ui_page_appear_in_frame = Mock(return_value=False)
@@ -922,7 +939,7 @@ class ProductionQueueTests(unittest.TestCase):
         task.click_box = Mock()
         for ui_ensure in (Mock(return_value=False), Mock(side_effect=PageNotFoundError("Unknown page"))):
             task.ui_ensure = ui_ensure
-            entry = ProductionEntry(WORKSHOP, ORNAMENT, 1)
+            entry = ProductionEntry(HomeBuilding.WORKSHOP, ORNAMENT, 1)
             task.produce(entry)
             self.assertIs(entry.status, ProductionStatus.READ_FAILED)
             self.assertTrue(entry.needs_batch)
@@ -1106,10 +1123,10 @@ class ProductionScreenTest(unittest.TestCase):
 
     def test_templates_find_building_cells(self):
         for kind, filename, cell in (
-            (WORKSHOP, "home_buildings_idle.png", (0, 2)),
-            (FURNACE, "screenshot_20261127_221128.png", (1, 1)),
-            (TANNING_TABLE, "screenshot_20261213_010652.png", (0, 0)),
-            (SPINNING_WHEEL, "screenshot_20261213_010652.png", (0, 3)),
+            (HomeBuilding.WORKSHOP, "home_buildings_idle.png", (0, 2)),
+            (HomeBuilding.FURNACE, "screenshot_20261127_221128.png", (1, 1)),
+            (HomeBuilding.TANNING_TABLE, "screenshot_20261213_010652.png", (0, 0)),
+            (HomeBuilding.SPINNING_WHEEL, "screenshot_20261213_010652.png", (0, 3)),
         ):
             with self.subTest(kind=kind):
                 task = self.building(kind)
@@ -1118,12 +1135,23 @@ class ProductionScreenTest(unittest.TestCase):
                 self.assertIn(cell, task._find_row_buildings())
 
     def test_free_slot_template_matches_all_four_furnace_slots(self):
-        task = self.building(FURNACE)
+        task = self.building(HomeBuilding.FURNACE)
         frame = order_fixtures.fixture_frame("ja_furnace.jpg", 60, 149)
         self.assertEqual(task._count_idle_slots(frame), task.QUEUE_CAPACITY)
 
+    def test_occupied_smeltery_needs_a_queue_and_no_conflicting_building(self):
+        task = self.building(HomeBuilding.SMELTERY)
+        frame = order_fixtures.fixture_frame("assigned_smeltery.png", 152, 312)
+        self.assertFalse(task._matches_building_detail(frame, task.building.template))
+        self.assertTrue(task._on_building(frame))
+        self.assertFalse(self.building(HomeBuilding.FURNACE)._on_building(frame))
+        with patch.object(task, "_production_queue_visible", return_value=False):
+            self.assertFalse(task._on_building(frame))
+        with patch.object(task, "_matches_building_detail", side_effect=[False, True, True]):
+            self.assertFalse(task._on_building(frame))
+
     def test_returns_from_another_building_before_the_start_button_appears(self):
-        task = self.building(WORKSHOP)
+        task = self.building(HomeBuilding.WORKSHOP)
         frame = order_fixtures.fixture_frame("ja_furnace.jpg", 60, 149)
         # The title and icon can appear before the dark start button is drawn.
         frame[900:930, 1300:1600] = 230
@@ -1131,7 +1159,7 @@ class ProductionScreenTest(unittest.TestCase):
         task.send_key = Mock()
         task.ui_ensure = Mock(return_value=True)
 
-        self.assertTrue(self.building(FURNACE)._on_building(frame))
+        self.assertTrue(self.building(HomeBuilding.FURNACE)._on_building(frame))
         self.assertFalse(task._on_building(frame))
         task._return_to_building_list()
         task.send_key.assert_called_once_with("esc", after_sleep=0.6)
@@ -1145,7 +1173,7 @@ class ProductionScreenTest(unittest.TestCase):
         task.ui_ensure.assert_not_called()
 
     def test_returns_from_detail_with_only_the_shared_queue_template(self):
-        task = self.building(WORKSHOP)
+        task = self.building(HomeBuilding.WORKSHOP)
         frame = order_fixtures.fixture_frame("ja_furnace.jpg", 60, 149)
         task._next_production_frame = Mock(return_value=frame)
         task._matches_building_detail = Mock(return_value=False)
@@ -1159,7 +1187,7 @@ class ProductionScreenTest(unittest.TestCase):
         task.ui_ensure.assert_called_once_with(page_home_building)
 
     def test_furnace_recipes_use_the_first_card_row_without_a_tab(self):
-        task = self.building(FURNACE)
+        task = self.building(HomeBuilding.FURNACE)
         task.lang = get_lang_accessor("ja_JP")
         frame = order_fixtures.fixture_frame("ja_furnace.jpg", 60, 149)
         task.ocr = Mock(side_effect=AssertionError("Recipe verification must not use OCR"))
@@ -1168,12 +1196,12 @@ class ProductionScreenTest(unittest.TestCase):
         task._wait_view = Mock(return_value=frame)
 
         self.assertTrue(task._on_building(frame))
-        self.assertFalse(self.building(WORKSHOP)._on_building(frame))
-        self.assertTrue(task._on_product(frame, "wind_copper_ingot"))
-        self.assertFalse(task._on_product(frame, "dust_stone_brick"))
-        task._on_product = Mock(wraps=task._on_product)
-        self.assertIs(task._open_product(frame, "charcoal"), frame)
-        task._on_product.assert_called_once_with(frame, "charcoal")
+        self.assertFalse(self.building(HomeBuilding.WORKSHOP)._on_building(frame))
+        self.assertTrue(task._on_recipe(frame, HOME_RECIPES["wind_copper_ingot"]))
+        self.assertFalse(task._on_recipe(frame, HOME_RECIPES["dust_stone_brick"]))
+        task._on_recipe = Mock(wraps=task._on_recipe)
+        self.assertIs(task._open_recipe(frame, HOME_RECIPES["charcoal"]), frame)
+        task._on_recipe.assert_called_once_with(frame, HOME_RECIPES["charcoal"])
         task.click_box.assert_called_once()
         card = task.click_box.call_args.args[0]
         self.assertLess(card.center()[1] / 1080, 0.242)
