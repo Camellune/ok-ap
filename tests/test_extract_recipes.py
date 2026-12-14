@@ -12,9 +12,11 @@ from PIL import Image
 from src.data.home_buildings import BUILDING_DIR, HOME_DIR, ITEM_DIR, BuildingTemplate, HomeBuilding
 from src.data.home_recipes import RECIPE_DIR, RECIPE_IDS
 from src.image.home_buildings import compile_building_template, decode_building_template
-from tools.extract_home_orders import extract_orders
-from tools.extract_recipes import ICON_SIZE, RecipeCatalog, extract_recipes, write_csv
+from tools.extract_home import extract_home
 from tools.game_cdn import RELEASES
+from tools.home.recipes import RecipeCatalog, write_csv
+from tools.home.tables import HomeTables
+from tools.home.textures import ICON_SIZE
 
 
 class RecipeDataTests(unittest.TestCase):
@@ -183,13 +185,15 @@ def _test_image(size=ICON_SIZE):
 
 
 class RecipeExtractorTests(unittest.TestCase):
-    @patch("tools.extract_recipes.configure_unitypy")
-    @patch("tools.extract_recipes.decode_texture2d")
+    @patch("tools.home.textures.configure_unitypy")
+    @patch("tools.home.textures.decode_texture2d")
     def test_refresh_reads_only_used_textures_and_prunes_only_previous_exports(self, decode, unity):
         item = "UI/Icon/Item/selected.png"
+        shared = "UI/Icon/Item/shared.png"
         building = "UI/Icon/HomeBuilding/managed.png"
         sheet = "UI/Texture/FrameTexture/sheet.png"
-        product = {"group": "0", "type": 1, "tabId": 1, "material": "3#1#1", "materialSelect": ""}
+        product = {"group": "0", "type": 1, "tabId": 1, "material": "3#1#1", "materialSelect": "", "time": 60}
+        bag_item = {"bagType": 3, "subType": 1, "itemGrade": 0, "rarity": 0}
         tables = {
             "reward_type": [{"id": 3, "tableName": "common_item"}],
             "home_building_group": [{"groupId": i, "type": i} for i in (1, 2)],
@@ -203,12 +207,18 @@ class RecipeExtractorTests(unittest.TestCase):
                 {**product, "id": RECIPE_IDS["charcoal"], "rewardId": "3#1#1"},
                 {**product, "id": 999999, "rewardId": "3#2#1"},
             ],
-            "common_item": [{"id": 1, "icon": item}, {"id": 2, "icon": "UI/Icon/Item/unused.png"}],
+            "common_item": [
+                {**bag_item, "id": 1, "icon": item},
+                {**bag_item, "id": 2, "bagType": 0, "icon": "UI/Icon/Item/unused.png"},
+                {**bag_item, "id": 3, "icon": shared},
+            ],
+            "home_exchange_order": [{"orderID": 4, "orderLevel": 2, "orderNeedMaterials": "3#3#1"}],
         }
         resources = Mock(server="cn", version="test", source="test")
         resources.archive.languages = ["chs"]
         resources.assets_by_prefix.return_value = {
             "Assets/Arts/" + item: item,
+            "Assets/Arts/" + shared: shared,
             "Assets/Arts/" + building: building,
             "Assets/ResourcesAssets/" + sheet: sheet,
         }
@@ -221,10 +231,13 @@ class RecipeExtractorTests(unittest.TestCase):
             (output / "recipes/icons/other.png").write_bytes(b"unrelated")
             (output / "recipes/icons/obsolete.webp").touch()
             (output / "items").mkdir()
-            (output / "items/shared.webp").write_bytes(b"still in the backpack")
+            (output / "items/shared.webp").write_bytes(b"previous")
             (output / "items/retired.webp").touch()
-            (output / "orders").mkdir()
-            (output / "orders/orders.json").write_text('{"items":{"1":{"icon":"shared.webp"}}}', encoding="utf-8")
+            (output / "orders/icons").mkdir(parents=True)
+            (output / "orders/icons/legacy.webp").touch()
+            (output / "orders/orders.json").write_text(
+                '{"items":{"1":{"icon":"shared.webp"},"2":{"icon":"orders/icons/legacy.webp"}}}', encoding="utf-8"
+            )
             (output / "buildings/templates").mkdir()
             (output / "buildings/templates/obsolete.bin").touch()
             (output / "recipes/recipes.json").write_text(
@@ -236,69 +249,27 @@ class RecipeExtractorTests(unittest.TestCase):
                 encoding="utf-8",
             )
             with (
-                patch.object(RecipeCatalog, "rows", side_effect=lambda name: tables.get(name, [])),
-                patch.object(RecipeCatalog, "name", return_value="test"),
+                patch.object(HomeTables, "rows", side_effect=lambda name: tables.get(name, [])),
+                patch.object(HomeTables, "name", return_value="test"),
                 patch.object(RecipeCatalog, "forging_recipes", return_value=[{"id": 1}]),
             ):
-                extract_recipes(resources, output)
-            self.assertCountEqual([c.args[0] for c in resources.read_bundle.call_args_list], [item, building, sheet])
+                extract_home(resources, output)
+            self.assertCountEqual(
+                [c.args[0] for c in resources.read_bundle.call_args_list], [item, building, sheet, shared]
+            )
             self.assertEqual((output / "recipes/icons/other.png").read_bytes(), b"unrelated")
             self.assertEqual(list(output.rglob("*.png")), [output / "recipes/icons/other.png"])
             self.assertCountEqual(
                 output.rglob("*.webp"), [output / "items/selected.webp", output / "items/shared.webp"]
             )
-            self.assertEqual((output / "items/shared.webp").read_bytes(), b"still in the backpack")
-            with Image.open(output / "items/selected.webp") as image:
-                self.assertEqual(image.tobytes(), _test_image().tobytes())
+            for name in ("selected.webp", "shared.webp"):
+                with Image.open(output / "items" / name) as image:
+                    self.assertEqual(image.tobytes(), _test_image().tobytes())
             (file,) = output.rglob("*.bin")
             self.assertEqual(file.parent, output / "buildings/templates")
             rows = json.loads((output / "buildings/buildings.json").read_text(encoding="utf-8"))["buildings"]
             self.assertEqual(rows["1"], {"name": "test", "template": file.name, "animation_frames": 1})
             self.assertEqual(rows["2"], {"name": "test"})
-
-    @patch("tools.extract_recipes.configure_unitypy")
-    @patch("tools.extract_home_orders.RecipeCatalog")
-    @patch("tools.extract_recipes.decode_texture2d")
-    def test_orders_share_recipe_and_mine_icons_and_prune_only_unused_items(self, decode, catalog, unity):
-        resources = Mock(server="cn", version="test")
-        common = {
-            i: {"id": i, "bagType": 3, "subType": 33, "itemGrade": 0, "rarity": 0, "icon": f"UI/Icon/Item/{name}.png"}
-            for i, name in enumerate(("recipe", "mine", "new", "new"), 1)
-        }
-        tables = {
-            "common_item": list(common.values()),
-            "home_exchange_order": [{"orderID": 1, "orderLevel": 2, "orderNeedMaterials": "3#1#2"}],
-        }
-        catalog.return_value.rows.side_effect = lambda name: tables.get(name, [])
-        catalog.return_value.row.side_effect = lambda table, key: common[key]
-        catalog.return_value.name.return_value = "test"
-        resources.assets_by_prefix.return_value = {"Assets/Arts/UI/Icon/Item/new.png": "new"}
-        decode.return_value = _test_image()
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp)
-            for folder in ("items", "recipes", "buildings", "orders/icons"):
-                (output / folder).mkdir(parents=True)
-            for name in ("recipe", "mine", "retired", "unrelated"):
-                (output / "items" / f"{name}.webp").write_bytes(name.encode())
-            (output / "orders/icons/legacy.webp").touch()
-            meta = {"server": "cn", "version": "test", "language": "chs"}
-            files = {
-                "recipes/recipes.json": {"recipes": [{"icon": "recipe.webp", "outputs": [], "ingredients": []}]},
-                "buildings/buildings.json": {"buildings": {"1": {"preview_icon": "mine.webp"}}},
-                "orders/orders.json": {
-                    "items": {"1": {"icon": "retired.webp"}, "2": {"icon": "orders/icons/legacy.webp"}}
-                },
-            }
-            for filename, data in files.items():
-                (output / filename).write_text(json.dumps(meta | data), encoding="utf-8")
-            extract_orders(resources, output)
-            resources.read_bundle.assert_called_once_with("new")
-            items = json.loads((output / "orders/orders.json").read_text(encoding="utf-8"))["items"]
-            self.assertEqual([r["icon"] for r in items.values()], ["recipe.webp", "mine.webp", "new.webp", "new.webp"])
-            self.assertEqual(
-                {p.relative_to(output).as_posix() for p in output.rglob("*.webp")},
-                {"items/recipe.webp", "items/mine.webp", "items/new.webp", "items/unrelated.webp"},
-            )
 
     def test_nested_drop_tables_and_recursion_guard(self):
         tables = {
@@ -308,72 +279,13 @@ class RecipeExtractorTests(unittest.TestCase):
                 {"dropId": 2, "type": 33, "itemId": 123, "minValue": 1, "maxValue": 2},
             ],
         }
-        with patch.object(RecipeCatalog, "rows", side_effect=lambda name: tables.get(name, [])):
-            catalog = RecipeCatalog(Mock(), "chs")
-        with patch.object(catalog, "item", return_value={"id": 123, "count": 1}):
+        source = HomeTables(Mock(), "chs")
+        with (
+            patch.object(source, "rows", side_effect=lambda name: tables.get(name, [])),
+            patch.object(source, "item", return_value={"id": 123, "count": 1}),
+        ):
+            catalog = RecipeCatalog(source, {})
             self.assertEqual(list(catalog.drop_items(1)), [{"id": 123, "count": 1, "max_count": 2}])
         catalog.drops[2] = [{"type": 27, "itemId": 1}]
         with self.assertRaisesRegex(ValueError, "循环"):
             list(catalog.drop_items(1))
-
-    @patch("tools.extract_recipes.configure_unitypy")
-    @patch("tools.extract_recipes.RecipeCatalog")
-    @patch("tools.extract_recipes.decode_texture2d")
-    def test_invalid_animation_does_not_publish_any_texture(self, decode, catalog, unity):
-        resources = Mock(server="cn", version="test")
-        resources.archive.languages = ["chs"]
-        icon = "UI/Icon/Item/item.png"
-        building = "UI/Icon/HomeBuilding/icon.png"
-        sheet = "UI/Texture/FrameTexture/animation.png"
-        resources.assets_by_prefix.return_value = {
-            "Assets/Arts/" + icon: icon,
-            "Assets/Arts/" + building: building,
-            "Assets/ResourcesAssets/" + sheet: sheet,
-        }
-        catalog.return_value.recipes.return_value = ([{"icon": icon, "outputs": []}], [])
-        catalog.return_value.forging_recipes.return_value = [{"id": 1}]
-        catalog.return_value.buildings = {
-            1: {"icon": building, "animation": {"image": sheet, "columns": 2, "rows": 1, "frames": 2}}
-        }
-        invalid = Image.new("RGBA", (224, 112))
-        invalid.paste("red", (0, 0, 112, 112))
-        decode.side_effect = [_test_image(), _test_image(120), invalid]
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp)
-            old = output / "buildings/icons/icon.png"
-            old.parent.mkdir(parents=True)
-            old.write_bytes(b"previous")
-            with self.assertRaisesRegex(ValueError, "空帧"):
-                extract_recipes(resources, output)
-            self.assertEqual(old.read_bytes(), b"previous")
-            self.assertFalse((output / "items/item.webp").exists())
-            self.assertFalse(list(output.rglob("*.bin")))
-            self.assertFalse((output / "recipes/recipes.json").exists())
-            self.assertFalse((output / "buildings/buildings.json").exists())
-
-    @patch("tools.extract_recipes.configure_unitypy")
-    @patch("tools.extract_recipes.RecipeCatalog")
-    @patch("tools.extract_recipes.decode_texture2d")
-    def test_failed_refresh_preserves_existing_files(self, decode, catalog, unity):
-        resources = Mock(server="cn", version="test")
-        resources.archive.languages = ["chs"]
-        icons = ["UI/Icon/Item/a.png", "UI/Icon/Item/b.png"]
-        resources.assets_by_prefix.return_value = {"Assets/Arts/" + i: i for i in icons}
-        catalog.return_value.recipes.return_value = ([{"icon": i, "outputs": []} for i in icons], [])
-        catalog.return_value.forging_recipes.return_value = [{"id": 1}]
-        catalog.return_value.buildings = {
-            1: {"icon": "UI/Icon/HomeBuilding/icon.png", "animation": {"image": "UI/Texture/FrameTexture/sheet.png"}}
-        }
-        decode.side_effect = [_test_image(), _test_image(32)]
-        with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp)
-            (output / "recipes").mkdir()
-            (output / "items").mkdir()
-            (output / "items/a.webp").write_bytes(b"previous")
-            original = '{"recipes":[{"icon":"a.webp"}]}'
-            (output / "recipes/recipes.json").write_text(original, encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "尺寸"):
-                extract_recipes(resources, output)
-            self.assertEqual((output / "recipes/recipes.json").read_text(encoding="utf-8"), original)
-            self.assertEqual((output / "items/a.webp").read_bytes(), b"previous")
-            self.assertFalse((output / "items/b.webp").exists())

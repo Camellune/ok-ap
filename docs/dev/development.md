@@ -65,7 +65,9 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `ok-script-toolkit.json` | VS Code 的 ok 开发插件使用的源目录、标签枚举路径与类名 |
 | `assets/lang/` | **OCR 匹配文本**（不是 UI 文案） |
 | `i18n/` | gettext 目录（**UI 文案**） |
-| `scripts/` `tools/` | 语言同步、PO 修复、lang 类型桩生成、更新 CDN 下载、地图和配方提取等工具 |
+| `scripts/` `tools/` | 语言同步、PO 修复、lang 类型桩生成、更新 CDN 下载、地图和家园资产提取等工具 |
+| `tools/extract_home.py` | 家园资产统一入口，选择区服、版本和输出目录，一次更新全部家园资产 |
+| `tools/home/` | 家园表解析、建筑和配方关联、订单和背包索引、纹理导出与文件发布 |
 | `tests/` | unittest 测试 |
 
 ## 页面导航与加载
@@ -168,9 +170,9 @@ view = self.open_region_map(101000)  # 保持弗利斯城邦的区域地图打�
 入口缺失、按钮被遮挡、无法靠近路牌或落点核对失败时也会抛出
 `MapUnavailableError`。
 
-### 从更新 CDN 提取地图和配方
+### 从更新 CDN 提取地图和家园资产
 
-地图、家园配方和订单提取工具共用 `tools/game_cdn.py` 下载 PC 热更新资源，由 `tools/game_assets.py`
+地图和家园资产提取工具共用 `tools/game_cdn.py` 下载 PC 热更新资源，由 `tools/game_assets.py`
 解析清单、配置表和纹理。生成时不需要安装游戏，应用运行时只读仓库中的生成结果。
 默认使用 `RELEASES` 中已验证的国服资源版本，`--server jp` 选择日服。
 `--version` 接受相应区服的数字资源版本号。工具不会自动追踪新版本。
@@ -190,28 +192,42 @@ view = self.open_region_map(101000)  # 保持弗利斯城邦的区域地图打�
 
 #### 家园配方和生产队列
 
+在仓库根目录运行以下命令即可更新 `assets/home/` 下的配方、建筑、订单和物品图标。
+首次提取时可以从空目录开始。提交时一起检查四个子目录的改动。
+
 ```powershell
-uv run --locked python tools/extract_recipes.py --csv tmp/home_recipes.csv
-uv run --locked python tools/extract_home_orders.py
-uv run --locked python tools/extract_recipes.py --server jp --output tmp/home_jp
-uv run --locked python tools/extract_home_orders.py --server jp --output tmp/home_jp
-uv run --locked python -m unittest discover -s tests -p "test_*recipes.py"
-uv run --locked python -m unittest `
-    tests.test_home_buildings tests.test_home_production_task `
-    tests.test_home_order_task tests.test_home_mill_task `
-    tests.test_home_hatch_task
+uv run --locked python tools/extract_home.py
 ```
 
-国服默认输出到 `assets/home/`。日服默认输出到对应版本的缓存目录，保留队列用作
-gettext 原文的中文名称。`--output` 指定四个子目录的共同父目录，
-包括 `items/`、`recipes/`、`buildings/` 和 `orders/`。
-`--csv` 可选，适合按建筑、原料和产物筛选。
-先提取配方和建筑，再用同版本资源提取订单。更新时一起提交四个子目录的改动。配方工具会检查图集尺寸和每一帧的透明通道，
-并重新解码二进制模板和 WebP 图标。整批通过后再替换输出文件，清理旧表引用但新表不再使用的资源。
+国服默认写入项目目录。日服默认写入 `<缓存目录>/jp/<版本>/home/`，保留生产队列用作
+gettext 原文的中文名称。`--output` 指定四个子目录的共同父目录，`--csv` 可另存配方清单。
+以下命令分别演示导出国服核对数据、试提取日服资产和运行回归测试。
+
+```powershell
+uv run --locked python tools/extract_home.py --output tmp/home_cn --csv tmp/home_recipes.csv
+uv run --locked python tools/extract_home.py --server jp --output tmp/home_jp
+uv run --locked python -m unittest discover -s tests -p "test_extract*.py"
+uv run --locked python -m unittest discover -s tests -p "test_home*.py"
+```
+
+整批更新共用一个 `GameResources`。订单直接使用本轮生成的配方，旧索引只用于识别可清理的文件。
+各模块的分工如下。
+
+| `tools/home/` 模块 | 职责 |
+|---|---|
+| `tables.py` | 按 ID 索引配置表，解析奖励、物品和本地化名称 |
+| `buildings.py` | 关联管理页建筑、工作动画、矿场预览和生产组 |
+| `recipes.py` | 按生产组生成普通配方、品质分支和锻造掉落，导出 CSV |
+| `orders.py` | 汇总订单需求、背包物品和基础生产时间 |
+| `textures.py` | 去重并导出物品图标，检查图集尺寸和每帧透明通道，编译建筑模板并回读验证 |
+| `output.py` | 追踪各索引引用的文件，发布已校验的产物，清理失效引用，写入失败时回滚 |
+
+所有图标和模板在临时目录中生成并通过解码校验后，才会替换内容有变化的文件。
+仅清理旧表引用且已无任何表使用的资源。
 
 - `items/` 按原始纹理名存放家园物品图标，同一纹理只导出一份。
   配方和背包的 `icon`、矿场的 `preview_icon` 都只保存文件名，
-  运行时通过 `ITEM_DIR` 定位。两个提取工具清理旧图时都会保留其他表仍在引用的文件。
+  运行时通过 `ITEM_DIR` 定位。
 - `buildings/buildings.json` 按游戏 ID 收录整张 `home_building` 表，包括没有生产配方的建筑。
   通过 `home_building_group.type` 关联 `home_building_type`，
   仅为 `homeManageTab` 非零的建筑提取图片。
@@ -223,7 +239,7 @@ gettext 原文的中文名称。`--output` 指定四个子目录的共同父目�
   再按 `home_building_collectionplan.products` 的第一项查 `products_collection.dropShow`，
   将对应物品的图标文件名写入 `preview_icon`。
 - `recipes/recipes.json` 中的 `recipes` 由游戏的 `products` 表生成。
-  配方工具将 `RECIPE_IDS` 中的配方图标和矿场预览图去重后导出到 `items/`。
+  `RECIPE_IDS` 中的配方图标和矿场预览图去重后导出到 `items/`。
   同一 `products_multi_quality` 组按最小生产 ID 合并，
   `outputs` 保留每条原始 `product_id`、品质、物品类型、ID、名称和数量。
   无产出的占位行单列在 `skipped_empty_product_rows`。
@@ -258,7 +274,7 @@ gettext 原文的中文名称。`--output` 指定四个子目录的共同父目�
 
 - `orders/orders.json` 从 `home_exchange_order`、`home_exchange_item`、
   `common_item` 和生产表生成，保留订单等级与需求、背包物品 ID、分类、星级、品质、图标和基础生产时间。
-  订单工具复用同版本配方和矿场预览图标，并将其余物品图标补充到 `items/`。
+  背包物品复用同版本配方和矿场预览图标，其余物品图标补充到 `items/`。
   更新数据时运行家园订单回归，检查所有中高级需求的产物和图标。
 - `HomeInventory(task).scan()` 从菜单打开背包，返回以常规物品 ID 为键的 `Counter`。
   未持有的物品查得 0。默认扫描配方、订单、家园出售涉及的可入包物品，以及材料和食材分类（含种子）。

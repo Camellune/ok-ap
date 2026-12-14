@@ -11,8 +11,10 @@ import numpy as np
 from src.data.home_buildings import HomeBuilding
 from src.data.home_recipes import RECIPES_BY_BUILDING
 from src.image.home_buildings import building_grid_clear, find_building_cards, matches_building_detail
-from tools.extract_recipes import HomeTextures, RecipeCatalog
 from tools.game_cdn import GameResources
+from tools.home.buildings import BuildingCatalog
+from tools.home.tables import HomeTables
+from tools.home.textures import HomeTextures
 
 ROOT = Path(__file__).resolve().parents[1]
 GRIDS = {
@@ -44,14 +46,14 @@ def read(path):
 def _original_frames():
     # Never download game packs during unit tests. A normal extraction populates this cache.
     resources = GameResources("cn")
-    missing = unittest.SkipTest("Source frames require the local CN cache from tools/extract_recipes.py")
+    missing = unittest.SkipTest("Source frames require the local CN cache from tools/extract_home.py")
     with patch("tools.game_cdn.requests.get", side_effect=missing):
-        catalog = RecipeCatalog(resources.archive, resources.archive.languages[0])
+        catalog = BuildingCatalog(HomeTables(resources.archive, resources.archive.languages[0]))
         source = HomeTextures(resources)
         frames = {}
         for building in HomeBuilding:
             if building.template and building.template not in frames:
-                row = catalog.buildings[building.game_id]
+                row = catalog.records[building.game_id]
                 frames[building.template] = source.sprites(row["icon"], row.get("animation"))
         return frames
 
