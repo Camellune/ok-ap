@@ -152,6 +152,8 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
 
         deadline = self.active_time() + timeout
         while True:
+            if session := vars(self).get("queue_context"):
+                session.check()
             remaining = deadline - self.active_time()
             if remaining <= 0:
                 return True
@@ -684,6 +686,8 @@ class BaseGameTask(RuntimeMixin, UIMixin, MapMixin, FrameworkOverrideMixin, Base
         """
         start_time = self.active_time()
         while self.active_time() - start_time < time_out:
+            if session := vars(self).get("queue_context"):
+                session.check()
             if yield_frame:
                 yield self.next_frame()
             else:

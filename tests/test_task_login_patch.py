@@ -3,6 +3,7 @@ import threading
 import unittest
 from contextlib import ExitStack
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -13,21 +14,22 @@ from ok.core import start_controller
 from ok.feature.FeatureSet import FeatureSet
 from ok.task.TaskExecutor import TaskExecutor
 
-from cloud.route import RunRouteTask as CloudRunRouteTask
+from cloud.route import SuperQueueTask as CloudSuperQueueTask
 from src.config import config
 from src.core.base_game_task import BaseGameTask
 from src.data.page import page_claim_popup, page_home, page_login, page_main, page_small_month_card
 from src.patches import startup_patches, task_login_patch
+from src.super_queue.model import Member, Plan
+from src.super_queue.store import RuntimeStore
 from src.tasks.daily.daily_feature import DailyFeature
 from src.tasks.onetime.claim_daily_task import ClaimDailyTask
 from src.tasks.onetime.commission_daily_task import CommissionDailyTask
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
-from src.tasks.onetime.home_inventory_task import HomeInventoryTask
+from src.tasks.onetime.home_inventory_task import HomeInventoryTask, HomeProductionTask
 from src.tasks.onetime.home_order_task import HomeOrderTask
-from src.tasks.onetime.run_patrol_task import RunPatrolTask
-from src.tasks.onetime.run_route_task import RunRouteTask
+from src.tasks.onetime.super_queue_task import SuperQueueTask
 from src.tasks.test.test_interaction_task import TestInteractionTask
 from src.tasks.test.test_screenshot_task import TestScreenshotTask
 from src.tasks.test.test_teleport_task import TestTeleportTask
@@ -125,8 +127,13 @@ class TestTaskLoginPatch(unittest.TestCase):
         ctrl_cls = start_controller.StartController
         self.stack.enter_context(patch.object(exec_cls, "_prepare_task_for_run", exec_cls._prepare_task_for_run))
         self.stack.enter_context(patch.object(exec_cls, "start", exec_cls.start))
+        self.stack.enter_context(patch.object(exec_cls, "pause", exec_cls.pause))
         self.stack.enter_context(patch.object(exec_cls, "next_task", exec_cls.next_task))
         self.stack.enter_context(patch.object(ctrl_cls, "_do_start", ctrl_cls._do_start))
+        self.stack.enter_context(patch.object(ctrl_cls, "start", ctrl_cls.start))
+        self.stack.enter_context(
+            patch.object(ctrl_cls, "_mark_task_enabled", staticmethod(ctrl_cls._mark_task_enabled))
+        )
         self.stack.enter_context(patch.object(ctrl_cls, "start_device", ctrl_cls.start_device))
         self.stack.enter_context(patch.object(task_login_patch, "_PATCH_INSTALLED", False))
         self.stack.enter_context(patch.object(task_login_patch, "prevent_sleeping"))
@@ -179,9 +186,6 @@ class TestTaskLoginPatch(unittest.TestCase):
             ClaimDailyTask,
             HomeInventoryTask,
             HomeOrderTask,
-            RunRouteTask,
-            CloudRunRouteTask,
-            RunPatrolTask,
             TestTeleportTask,
             _CustomOnetimeTask,
         )
@@ -190,6 +194,9 @@ class TestTaskLoginPatch(unittest.TestCase):
                 self.assertTrue(self._build_task(cls).should_ensure_main_on_start())
 
         opt_out = (
+            SuperQueueTask,
+            CloudSuperQueueTask,
+            HomeProductionTask,
             TestScreenshotTask,
             TestInteractionTask,
             TestTreasureBandTask,
@@ -237,8 +244,6 @@ class TestTaskLoginPatch(unittest.TestCase):
             CommissionDailyTask,
             HomeInventoryTask,
             HomeOrderTask,
-            RunRouteTask,
-            RunPatrolTask,
         ):
             with self.subTest(task=cls.__name__):
                 executor = _make_executor()
@@ -436,6 +441,54 @@ class TestTaskLoginPatch(unittest.TestCase):
         self.assertTrue(controller.do_start(task))
         return ex
 
+    def test_run_bar_pause_blocks_queue_auto_resume_until_executor_restarts(self):
+        ex = _make_executor()
+        host = self._build_task(SuperQueueTask, ex)
+        host.runtime = RuntimeStore(Path(self.enterContext(TemporaryDirectory())) / "runtime.json")
+        ex.current_task = host
+        ex.onetime_tasks = [host]
+        host._enabled = True
+        ex.device_manager.config = {"preferred": "pc"}
+        host._load(Plan((Member("route", "demo"),), production=False, auto_resume=True, account="a"))
+        ex.pause()
+        self.assertTrue(host.runtime.hold.exists())
+        ex.start()
+        self.assertFalse(host.runtime.hold.exists())
+        ex.pause()
+        host._paused = True
+        ex.start()
+        self.assertTrue(host.runtime.hold.exists())
+
+    def test_game_launch_cannot_drain_a_conflicting_request_into_the_queue(self):
+        ex = _make_executor(paused=True)
+        host = self._build_task(SuperQueueTask, ex)
+        other = self._build_task(HomeInventoryTask, ex)
+        ex.onetime_tasks = [host, other]
+        host.pending_plan = Plan()
+        self.enterContext(patch.object(og, "executor", ex))
+        self.enterContext(patch.object(og, "device_manager", Mock()))
+        self.enterContext(patch.object(start_controller, "Handler"))
+        self.enterContext(patch.object(start_controller, "communicate"))
+        controller = start_controller.StartController({}, ex.exit_event)
+
+        def launch(**kwargs):
+            controller.start(other)
+            self.assertFalse(controller.is_task_pending(other))
+            return True
+
+        with (
+            patch.object(controller, "start_device", side_effect=launch) as start,
+            patch.object(controller, "check_auto_hdr"),
+            patch.object(controller, "check_gpu_driver_post_processing"),
+        ):
+            self.assertTrue(controller.do_start(host))
+            start.assert_called_once()
+        self.assertTrue(host.enabled)
+        self.assertFalse(other.enabled)
+        controller._mark_task_enabled(other)
+        self.assertFalse(other.enabled)
+        self.assertEqual(ex.onetime_task_queue, [host])
+
     def test_trigger_only_start_from_launched_game_logs_in_before_trigger_runs(self):
         executor = _make_executor(paused=True)
         trigger = self._build_task(_DummyTriggerTask, executor)
@@ -603,7 +656,7 @@ class TestTaskLoginPatch(unittest.TestCase):
         feature_set = FeatureSet(debug=False, coco_json=None, **config["template_matching"])
         executor = _make_executor()
         executor.feature_set = feature_set
-        task = self._build_task(RunRouteTask, executor)
+        task = self._build_task(HomeInventoryTask, executor)
         executor.onetime_tasks = [task]
 
         timeline = iter(
@@ -657,16 +710,22 @@ class TestTaskLoginPatch(unittest.TestCase):
     def test_install_is_idempotent_and_registered_in_startup_patches(self):
         before_prepare = TaskExecutor._prepare_task_for_run
         before_start = TaskExecutor.start
+        before_pause = TaskExecutor.pause
         before_next = TaskExecutor.next_task
         before_do_start = start_controller.StartController._do_start
+        before_request = start_controller.StartController.start
+        before_enable = start_controller.StartController._mark_task_enabled
         before_start_device = start_controller.StartController.start_device
 
         task_login_patch.install_task_login_patch()
 
         self.assertIs(TaskExecutor._prepare_task_for_run, before_prepare)
         self.assertIs(TaskExecutor.start, before_start)
+        self.assertIs(TaskExecutor.pause, before_pause)
         self.assertIs(TaskExecutor.next_task, before_next)
         self.assertIs(start_controller.StartController._do_start, before_do_start)
+        self.assertIs(start_controller.StartController.start, before_request)
+        self.assertIs(start_controller.StartController._mark_task_enabled, before_enable)
         self.assertIs(start_controller.StartController.start_device, before_start_device)
 
         source = inspect.getsource(startup_patches.install_startup_patches)

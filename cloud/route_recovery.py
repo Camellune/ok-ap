@@ -1,8 +1,5 @@
 """Bound recovery of cloud input failures without changing a recorded route."""
 
-import math
-from itertools import count
-
 from ok.task.exceptions import FinishedException, TaskDisabledException
 from playwright.async_api import Error as PlaywrightError
 
@@ -10,10 +7,10 @@ from cloud.stream_recovery import CloudStreamInterrupted, _page, recover_stream
 from src.combat.combat_state import CombatOutcome
 from src.core.base_mixin.map_mixin import MapUnavailableError
 from src.image.combat_hud import battle_visible
-from src.route.base_scheduler import RoutePause
-from src.route.navigation import RouteNavigationError, party_and_minimap_visible
+from src.interaction.mouse import InputFocusError
+from src.route.navigation import RouteInputReleaseError, RouteNavigationError, party_and_minimap_visible
 from src.route.shiny_scheduler import ShinyScheduler
-from src.tasks.onetime.run_route_task import RunRouteTask as NativeRunRouteTask
+from src.tasks.onetime.super_queue_task import SuperQueueTask as NativeSuperQueueTask
 
 
 class CloudRouteStalled(TaskDisabledException):
@@ -24,7 +21,7 @@ class NoRouteProgress(RouteNavigationError):
     pass
 
 
-class CloudRouteRecovery(NativeRunRouteTask):
+class CloudRouteRecovery(NativeSuperQueueTask):
     _repeat_queue = False
     _watch_stream = False
     _next_stream_check = 0.0
@@ -33,38 +30,9 @@ class CloudRouteRecovery(NativeRunRouteTask):
         return recover_stream(task, allow_start=self._repeat_queue)
 
     def run(self):
-        if self.single_route_key or not self.config.get(self.repeat_config_key):
-            return super().run()
-        self._repeat_queue = True
-        failed = False
+        self._repeat_queue = self.pending_plan is not None
         try:
-            for cycle in count(1):
-                if self.executor.exit_event.is_set():
-                    return
-                try:
-                    if failed:
-                        # Release before issuing any new gameplay input. Back off even
-                        # if the device or a custom route's cleanup is still broken.
-                        try:
-                            self.executor.interaction.release_inputs()
-                        finally:
-                            self.executor.exit_event.wait(3)
-                        failed = False
-                        if self.executor.exit_event.is_set():
-                            return
-                    self.executor.check_enabled()
-                    self._run_cycle(self._configured_queue(), cycle)
-                except RoutePause:
-                    return
-                except Exception as exc:
-                    if isinstance(exc, TaskDisabledException):
-                        # A route can raise this signal itself. Honor an actual stop,
-                        # cancellation or handoff recorded by the framework.
-                        if not self.enabled or self.executor.current_task is not self or self.paused:
-                            raise
-                        self.executor.check_enabled(check_pause=False)
-                    self.logger.exception(f"Cloud route: 第 {cycle} 轮中断，下一轮重新调度")
-                    failed = True
+            return super().run()
         finally:
             self._repeat_queue = False
 
@@ -80,12 +48,13 @@ class CloudRouteRecovery(NativeRunRouteTask):
         if not self._repeat_queue or route.type_id != "shiny":
             return super().run_route(route, scheduler=scheduler)
         device = self.executor.interaction
-        for _ in self.loop(time_out=math.inf, yield_frame=False):
+        remaining = 2
+        for _ in self.loop(time_out=300, yield_frame=False):
             self.executor.check_enabled()
             self._watch_stream = True
             try:
                 return super().run_route(route, scheduler=scheduler)
-            except (TaskDisabledException, FinishedException):
+            except (TaskDisabledException, FinishedException, RouteInputReleaseError, InputFocusError):
                 raise
             except Exception as exc:
                 self.logger.warning(f"Cloud route interrupted: {type(exc).__name__}: {exc}")
@@ -96,15 +65,18 @@ class CloudRouteRecovery(NativeRunRouteTask):
             finally:
                 self._watch_stream = False
 
+            if not remaining:
+                raise CloudRouteStalled(self.tr("串流恢复次数已耗尽。"))
+            remaining -= 1
             with self.watching(route.type_id, route, scheduler=scheduler):
-                for _ in self.loop(time_out=math.inf, yield_frame=False):
+                for _ in self.loop(time_out=60, yield_frame=False):
                     self.executor.check_enabled()
                     try:
                         self.reconnect_cloud_stream(self)
                         device.release_inputs()
                         self.logger.info("Cloud route: 串流已恢复，从本轮起点继续")
                         break
-                    except (TaskDisabledException, FinishedException):
+                    except (TaskDisabledException, FinishedException, RouteInputReleaseError, InputFocusError):
                         raise
                     except (ConnectionError, TimeoutError, PlaywrightError) as exc:
                         self.logger.warning(f"Cloud recovery: 保留当前轮次，15 秒后重试：{exc}")

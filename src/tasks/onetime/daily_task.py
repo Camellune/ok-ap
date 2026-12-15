@@ -131,6 +131,8 @@ class DailyTask(AccountMixin, BaseGameTask):
     def run_daily_finally(self):
         """生成执行情况汇总 txt。整个过程失败只记日志，不影响任务本身的结果。"""
         try:
+            if (ctx := vars(self).get("queue_context")) and ctx.result is not None:
+                return True  # A cooperative handoff has no final summary yet.
             if not self.config.get("生成汇总文件", True):
                 return True
             if not (self.daily_runner and self.daily_runner.has_summary_data()):

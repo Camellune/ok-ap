@@ -13,7 +13,7 @@ import numpy as np
 import win32gui
 
 from cloud import browser, launcher
-from cloud.route import RunRouteTask
+from cloud.route import SuperQueueTask
 from main_cloud import main
 from src.image.kibo_hunt import ShinyBadge, ShinyConfirmation
 from src.interaction import mouse
@@ -144,6 +144,22 @@ class BrowserTests(unittest.TestCase):
         self.assertEqual(error.exception.code, 2)
         create.assert_not_called()
 
+    def test_browser_waits_for_the_new_window_to_minimize_and_release_focus(self):
+        with (
+            patch.object(browser, "win32gui") as windows,
+            patch.object(browser.win32process, "GetWindowThreadProcessId", return_value=(1, 123)),
+            patch("cloud.browser.asyncio.sleep") as wait,
+        ):
+            windows.EnumWindows.side_effect = lambda callback, found: callback(77, found)
+            windows.GetClassName.return_value = "Chrome_WidgetWin_1"
+            windows.IsWindowVisible.return_value = True
+            windows.IsIconic.side_effect = [False, True, True]
+            windows.GetForegroundWindow.side_effect = [77, 55]
+            self.assertEqual(asyncio.run(browser.BrowserSession._window_for(123)), 77)
+            self.assertEqual(wait.await_count, 2)
+            windows.ShowWindow.assert_not_called()
+            windows.SetForegroundWindow.assert_not_called()
+
     @unittest.skipUnless(os.environ.get("OK_AP_CLOUD_TEST") == "1", "requires Windows with Microsoft Edge")
     def test_minimized_upstream_stream_and_route_input_offline(self):
         origin = FIXTURE_ORIGIN
@@ -186,7 +202,7 @@ class BrowserTests(unittest.TestCase):
                 self.assertIsNotNone(capture.get_frame())
                 self.assertFalse(device.send_key_down("a", max_hold=0))
                 self.assertFalse(session._run(session.page.evaluate("events.some(e => e.code === 'KeyA')")))
-                task = object.__new__(RunRouteTask)
+                task = object.__new__(SuperQueueTask)
                 task._control = None
                 task._executor = SimpleNamespace(
                     device_manager=SimpleNamespace(hwnd_window=window),

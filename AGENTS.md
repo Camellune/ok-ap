@@ -34,8 +34,13 @@
   不扫描旧目录、不继承共享配置或旧任务选择、不混读旧路段。
   新建或有效 V3 路线缺少配置时从 `src/route/default_meta.py` 初始化，
   禁止覆盖已有用户文件。整目录复制即可迁移。
-- 通用存储、导航和调度器在 `src/route/`，所有类型共用一次性任务 `RunRouteTask`
-  （运行路线）。浏览列表只静态读取类型名称，录制、回放和运行时重新加载所选路线的
+- 超级队列方案存放在 `user_data/configs/super_queue_plans.json`，运行快照存放在
+  `user_data/super_queue/runtime.json`。试跑的未确认操作单独保存在同目录的
+  `runtime.trial.json`，核对前禁止再次启动队列。旧任务和旧方案只允许用户主动导入为草稿。
+  `src/super_queue/` 管理计划、调度和持久化。`SuperQueueTask` 由队列或管理页显式启动，
+  与手动制作 `HomeProductionTask` 互斥。终端账本在 `user_data/home/terminal.json`。
+- 通用存储、导航和调度器在 `src/route/`，路线与巡游共用 `SuperQueueTask`。
+  浏览列表只静态读取类型名称，录制、回放和运行时重新加载所选路线的
   `meta.py`，按 `META` 创建独立调度器。仅使用可信代码，测试使用临时路线。
   继承 `BaseScheduler` 可接管整个流程，继承 `DefaultScheduler` 可复用顺序导航。
   玩家从上一点直接录制，保存时的实际 X/Z 是本段终点。

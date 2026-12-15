@@ -40,6 +40,8 @@ _start_state = threading.local()
 
 class _LoginEventBus(Protocol):
     notification: EventSignal
+    starting_emulator: EventSignal
+    task: EventSignal
     screenshot: EventSignal
 
 
@@ -162,11 +164,26 @@ def _run_startup_login(executor, *, launched: bool) -> bool:
 
 
 def _require_upstream_contract(TaskExecutor, StartController) -> None:
-    executor_required = ("_prepare_task_for_run", "start", "next_task", "execute", "can_capture", "_wait_for_activity")
+    executor_required = (
+        "_prepare_task_for_run",
+        "start",
+        "pause",
+        "next_task",
+        "execute",
+        "can_capture",
+        "_wait_for_activity",
+    )
     missing_executor = [name for name in executor_required if not hasattr(TaskExecutor, name)]
     if missing_executor:
         raise RuntimeError(f"task_login_patch missing TaskExecutor attrs: {missing_executor}")
-    controller_required = ("_do_start", "start_device")
+    controller_required = (
+        "start",
+        "_resolve_task",
+        "_do_start",
+        "_mark_task_enabled",
+        "is_task_pending",
+        "start_device",
+    )
     missing_controller = [name for name in controller_required if not hasattr(StartController, name)]
     if missing_controller:
         raise RuntimeError(f"task_login_patch missing StartController attrs: {missing_controller}")
@@ -175,10 +192,13 @@ def _require_upstream_contract(TaskExecutor, StartController) -> None:
 class _PatchableTaskExecutor(Protocol):
     _prepare_task_for_run: Callable[..., object]
     start: Callable[..., object]
+    pause: Callable[..., object]
     next_task: Callable[..., tuple]
 
 
 class _PatchableStartController(Protocol):
+    start: Callable[..., object]
+    _mark_task_enabled: Callable[..., object]
     _do_start: Callable[..., object]
     start_device: Callable[..., object]
 
@@ -195,7 +215,10 @@ def install_task_login_patch():
 
     original_prepare_task_for_run = TaskExecutor._prepare_task_for_run
     original_executor_start = TaskExecutor.start
+    original_executor_pause = TaskExecutor.pause
     original_next_task = TaskExecutor.next_task
+    original_start = StartController.start
+    original_enable = StartController._mark_task_enabled
     original_do_start = StartController._do_start
     original_start_device = StartController.start_device
 
@@ -239,8 +262,59 @@ def install_task_login_patch():
             _start_state.launched = launched_by_script
         return ok
 
+    def conflicts(task, controller=None):
+        executor = getattr(og, "executor", None)
+        if task is None or executor is None:
+            return False
+        owns = getattr(task, "owns_game", False) is True
+        return (owns and bool(getattr(executor, "current_job", None))) or any(
+            t is not task
+            and (owns or getattr(t, "owns_game", False) is True)
+            and (t.enabled or t.running or (controller is not None and controller.is_task_pending(t)))
+            for t in getattr(executor, "onetime_tasks", ())
+        )
+
+    def reject(task):
+        bus = cast(_LoginEventBus, communicate)
+        bus.task.emit(task)
+        bus.notification.emit(task.tr("请先停止正在运行的任务。"), task.name, True, False, None, None, None)
+
+    @wraps(original_start)
+    def start(self, task=None, exit_after=False):
+        # The framework drains *all* pending requests after starting the game.
+        # A request made during startup may never reach its own _do_start.
+        resolved = self._resolve_task(task)
+        if not isinstance(resolved, int) and conflicts(resolved, self):
+            reject(resolved)
+            return
+        return original_start(self, task, exit_after)
+
+    @wraps(original_enable)
+    def enable(task):
+        # Check once more after the pending list was drained (including
+        # enable_after_start tasks and races between callers).
+        if conflicts(task):
+            reject(task)
+            return
+        return original_enable(task)
+
     @wraps(original_do_start)
     def do_start(self, task=None, exit_after=False):
+        if task is not None and not isinstance(task, int):
+            if conflicts(task, self):
+                cast(_LoginEventBus, communicate).starting_emulator.emit(True, self.tr("请先停止正在运行的任务。"), 0)
+                return False
+            if (
+                getattr(task, "owns_game", False) is True
+                and not (task.enabled and task.paused)
+                and not any(
+                    getattr(task, k, None) is not None for k in ("pending_plan", "requested_store", "single_route_key")
+                )
+            ):
+                cast(_LoginEventBus, communicate).starting_emulator.emit(
+                    True, self.tr("请从超级队列或家园终端启动。"), 0
+                )
+                return False
         prev_in = getattr(_start_state, "in_do_start", False)
         prev_armed = getattr(_start_state, "armed", False)
         prev_launched = getattr(_start_state, "launched", False)
@@ -254,6 +328,18 @@ def install_task_login_patch():
             _start_state.armed = prev_armed
             _start_state.launched = prev_launched
 
+    def sync_pause(executor):
+        task = executor.current_task
+        if (notify := getattr(task, "queue_pause_changed", None)) is not None:
+            notify(executor.paused)
+
+    @wraps(original_executor_pause)
+    def executor_pause(self, task=None):
+        result = original_executor_pause(self, task)
+        if task is None and self.paused:
+            sync_pause(self)
+        return result
+
     @wraps(original_executor_start)
     def executor_start(self):
         if getattr(_start_state, "armed", False):
@@ -265,7 +351,11 @@ def install_task_login_patch():
             else:
                 self._startup_login_pending = True
                 self._startup_login_launched = launched
-        return original_executor_start(self)
+        was_paused = self.paused
+        result = original_executor_start(self)
+        if was_paused and not self.paused:
+            sync_pause(self)
+        return result
 
     @wraps(original_next_task)
     def next_task(self):
@@ -288,9 +378,12 @@ def install_task_login_patch():
     target_executor = cast(_PatchableTaskExecutor, TaskExecutor)
     target_executor._prepare_task_for_run = prepare_task_for_run
     target_executor.start = executor_start
+    target_executor.pause = executor_pause
     target_executor.next_task = next_task
 
     target_controller = cast(_PatchableStartController, StartController)
+    target_controller.start = start
+    target_controller._mark_task_enabled = staticmethod(enable)
     target_controller._do_start = do_start
     target_controller.start_device = start_device
 

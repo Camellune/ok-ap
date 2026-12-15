@@ -11,7 +11,7 @@ def main(*, debug=False, cloud_profile=None):
 
     launch_config = config.copy()
     launch_config["onetime_tasks"] = [
-        ["cloud.window_route", name] if name == "RunRouteTask" else [module, name]
+        ["cloud.window_route", name] if name == "SuperQueueTask" else [module, name]
         for module, name in config["onetime_tasks"]
     ]
     if cloud_profile is not None:

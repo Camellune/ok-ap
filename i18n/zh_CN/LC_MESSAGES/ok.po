@@ -2675,3 +2675,342 @@ msgstr "耀目的金沙南瓜"
 
 msgid "耀目的派派"
 msgstr "耀目的派派"
+
+msgid "UTC 偏移（分钟）"
+msgstr "UTC 偏移（分钟）"
+
+msgid "一次"
+msgstr "一次"
+
+msgid "一次性任务"
+msgstr "一次性任务"
+
+msgid "一键收集家园并扫描背包，按补货规则下单。"
+msgstr "一键收集家园并扫描背包，按补货规则下单。"
+
+msgid "下次运行"
+msgstr "下次运行"
+
+msgid "串流恢复次数已耗尽。"
+msgstr "串流恢复次数已耗尽。"
+
+msgid "仅在固定账号和设备上异常退出后自动续跑"
+msgstr "仅在固定账号和设备上异常退出后自动续跑"
+
+msgid "仅运行所选路线一次。多路线和循环请在「超级队列」中设置。"
+msgstr "仅运行所选路线一次。多路线和循环请在「超级队列」中设置。"
+
+msgid "从开始起算"
+msgstr "从开始起算"
+
+msgid "从结束起算"
+msgstr "从结束起算"
+
+msgid "任务参数已变化，请重新配置。"
+msgstr "任务参数已变化，请重新配置。"
+
+msgid "任务执行失败"
+msgstr "任务执行失败"
+
+msgid "允许迟到（秒）"
+msgstr "允许迟到（秒）"
+
+msgid "冷却中"
+msgstr "冷却中"
+
+msgid "冷却起点"
+msgstr "冷却起点"
+
+msgid "冷却（秒）"
+msgstr "冷却（秒）"
+
+msgid "制作"
+msgstr "制作"
+
+msgid "参数覆盖（JSON）"
+msgstr "参数覆盖（JSON）"
+
+msgid "只写需要覆盖的参数。支持检查点的任务可在安全位置让位。"
+msgstr "只写需要覆盖的参数。支持检查点的任务可在安全位置让位。"
+
+msgid "只读导入，原配置不会更改。"
+msgstr "只读导入，原配置不会更改。"
+
+msgid "启动"
+msgstr "启动"
+
+msgid "固定间隔"
+msgstr "固定间隔"
+
+msgid "备注"
+msgstr "备注"
+
+msgid "复制"
+msgstr "复制"
+
+msgid "定时队列"
+msgstr "定时队列"
+
+msgid "导入旧方案"
+msgstr "导入旧方案"
+
+msgid "已下单，待制作后再次交付。"
+msgstr "已下单，待制作后再次交付。"
+
+msgid "已合并"
+msgstr "已合并"
+
+msgid "已导入草稿。试跑只执行一轮，启动后持续循环。"
+msgstr "已导入草稿。试跑只执行一轮，启动后持续循环。"
+
+msgid "已暂停"
+msgstr "已暂停"
+
+msgid "已有待办"
+msgstr "已有待办"
+
+msgid "已禁用"
+msgstr "已禁用"
+
+msgid "已让位"
+msgstr "已让位"
+
+msgid "已请求跳过，等待安全位置。"
+msgstr "已请求跳过，等待安全位置。"
+
+msgid "已跳过"
+msgstr "已跳过"
+
+msgid "已过期"
+msgstr "已过期"
+
+msgid "开始日期"
+msgstr "开始日期"
+
+msgid "当前成员"
+msgstr "当前成员"
+
+msgid "当前账号"
+msgstr "当前账号"
+
+msgid "待核对"
+msgstr "待核对"
+
+msgid "循环"
+msgstr "循环"
+
+msgid "循环队列"
+msgstr "循环队列"
+
+msgid "恢复上次运行"
+msgstr "恢复上次运行"
+
+msgid "成员"
+msgstr "成员"
+
+msgid "成员长时间没有进展。"
+msgstr "成员长时间没有进展。"
+
+msgid "执行策略"
+msgstr "执行策略"
+
+msgid "提交可交付的家园订单，缺少的物品加入家园终端。"
+msgstr "提交可交付的家园订单，缺少的物品加入家园终端。"
+
+msgid "新建"
+msgstr "新建"
+
+msgid "新方案"
+msgstr "新方案"
+
+msgid "无进展超时（秒，0 关闭）"
+msgstr "无进展超时（秒，0 关闭）"
+
+msgid "时刻"
+msgstr "时刻"
+
+msgid "时间"
+msgstr "时间"
+
+msgid "星期（周一为 1）"
+msgstr "星期（周一为 1）"
+
+msgid "暂停"
+msgstr "暂停"
+
+msgid "暂无方案。"
+msgstr "暂无方案。"
+
+msgid "最近记录"
+msgstr "最近记录"
+
+msgid "正在复核"
+msgstr "正在复核"
+
+msgid "每周"
+msgstr "每周"
+
+msgid "每日"
+msgstr "每日"
+
+msgid "没有可用目标，请检查配置。"
+msgstr "没有可用目标，请检查配置。"
+
+msgid "添加成员"
+msgstr "添加成员"
+
+msgid "目标"
+msgstr "目标"
+
+msgid "目标或参数已变化，请核对检查点。"
+msgstr "目标或参数已变化，请核对检查点。"
+
+msgid "确认下单"
+msgstr "确认下单"
+
+msgid "等待唤醒"
+msgstr "等待唤醒"
+
+msgid "等待超过此秒数就挂起"
+msgstr "等待超过此秒数就挂起"
+
+msgid "等待重试"
+msgstr "等待重试"
+
+msgid "类型"
+msgstr "类型"
+
+msgid "终端下单"
+msgstr "终端下单"
+
+msgid "结束该次执行"
+msgstr "结束该次执行"
+
+msgid "继续"
+msgstr "继续"
+
+msgid "编辑成员"
+msgstr "编辑成员"
+
+msgid "自动续跑需要填写固定账号标识。"
+msgstr "自动续跑需要填写固定账号标识。"
+
+msgid "解除隔离"
+msgstr "解除隔离"
+
+msgid "触发方式"
+msgstr "触发方式"
+
+msgid "设备已变化，请先核对上次运行。"
+msgstr "设备已变化，请先核对上次运行。"
+
+msgid "试跑一轮"
+msgstr "试跑一轮"
+
+msgid "详情"
+msgstr "详情"
+
+msgid "请从超级队列或家园终端启动。"
+msgstr "请从超级队列或家园终端启动。"
+
+msgid "请先恢复或结束上次运行的待办。"
+msgstr "请先恢复或结束上次运行的待办。"
+
+msgid "请先核对游戏结果。仅结束这次执行，后续循环仍会再次运行。"
+msgstr "请先核对游戏结果。仅结束这次执行，后续循环仍会再次运行。"
+
+msgid "请先添加并启用成员。"
+msgstr "请先添加并启用成员。"
+
+msgid "请核对账号与家园终端的归属。"
+msgstr "请核对账号与家园终端的归属。"
+
+msgid "账号标识"
+msgstr "账号标识"
+
+msgid "超级队列"
+msgstr "超级队列"
+
+msgid "跟随系统时区"
+msgstr "跟随系统时区"
+
+msgid "跳过当前"
+msgstr "跳过当前"
+
+msgid "运行与恢复"
+msgstr "运行与恢复"
+
+msgid "运行中"
+msgstr "运行中"
+
+msgid "运行中编辑的方案下次生效。请确认设备与账号一致，切换账号后需要重新核对。"
+msgstr "运行中编辑的方案下次生效。请确认设备与账号一致，切换账号后需要重新核对。"
+
+msgid "运行快照与编辑方案不同"
+msgstr "运行快照与编辑方案不同"
+
+msgid "运行记录已变化，请重新核对。"
+msgstr "运行记录已变化，请重新核对。"
+
+msgid "连续失败次数"
+msgstr "连续失败次数"
+
+msgid "重试次数"
+msgstr "重试次数"
+
+msgid "重试耗尽后暂停队列"
+msgstr "重试耗尽后暂停队列"
+
+msgid "间隔（秒）"
+msgstr "间隔（秒）"
+
+msgid "队列设置"
+msgstr "队列设置"
+
+msgid "队列运行中"
+msgstr "队列运行中"
+
+msgid "随队制作"
+msgstr "随队制作"
+
+msgid "隔离时长（秒）"
+msgstr "隔离时长（秒）"
+
+msgid "预计核对背包时间 {time}"
+msgstr "预计核对背包时间 {time}"
+
+msgid "已到期，等待安全位置。"
+msgstr "已到期，等待安全位置。"
+
+msgid "操作结果未确认，请先在「运行与恢复」中核对并结束该次执行。"
+msgstr "操作结果未确认，请先在「运行与恢复」中核对并结束该次执行。"
+
+msgid "已跳过无效的旧配置或空行：{items}"
+msgstr "已跳过无效的旧配置或空行：{items}"
+
+msgid "订单未全部确认交付，请核对看板和终端预留。"
+msgstr "订单未全部确认交付，请核对看板和终端预留。"
+
+msgid "同时重新绑定家园终端"
+msgstr "同时重新绑定家园终端"
+
+msgid "重新绑定家园终端"
+msgstr "重新绑定家园终端"
+
+msgid "请确认已切换账号。终端绑定将从「{old}」改为「{new}」，保留补货规则，清除旧库存记录。请重新盘点。"
+msgstr "请确认已切换账号。终端绑定将从「{old}」改为「{new}」，保留补货规则，清除旧库存记录。请重新盘点。"
+
+msgid "请先完成或取消家园待办再重新绑定。"
+msgstr "请先完成或取消家园待办再重新绑定。"
+
+msgid "账号格式错误，已跳过: {line}"
+msgstr "账号格式错误，已跳过: {line}"
+
+msgid "开始第 {idx}/{total} 个账号({suffix}){log_suffix}"
+msgstr "开始第 {idx}/{total} 个账号({suffix}){log_suffix}"
+
+msgid "第 {idx}/{total} 个账号为空，已跳过"
+msgstr "第 {idx}/{total} 个账号为空，已跳过"
+
+msgid "订单预留 {count}"
+msgstr "订单预留 {count}"

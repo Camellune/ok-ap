@@ -17,33 +17,54 @@ class HomeInventory:
     def __init__(self, task):
         self.task = task
 
-    def _wait(self, tab=None):
-        previous = None
-        for frame in self.task.loop(4, raise_if_time_out=False):
-            if frame is not None:
-                image = reference_frame(frame)
-                current = active_tab(image)
-                if current and tab is None:
-                    return image
-                if current and current == tab:
-                    # The tab lights up before its cards finish sliding into position.
-                    sample = image[241:912:8, 265:1310:8]
-                    if previous is not None and cv2.absdiff(previous, sample).mean() < 1.0:
-                        return image
-                    previous = sample.copy()
-                    self.task.sleep(0.035)
-        raise HomeReadError(f"Backpack tab did not open: {tab}")
+    def _open(self):
+        if not self.task.ui_ensure(page_menu):
+            raise HomeReadError("Game menu did not open")
+        # The icon appears before the menu accepts input when leaving home.
+        # Only click again if the same entry is still visible in a fresh frame.
+        next_click = 0
+        for frame in self.task.loop(5, raise_if_time_out=False):
+            if frame is None:
+                continue
+            if self.task._ui_page_appear_in_frame(page_menu, frame):
+                if self.task.active_time() >= next_click:
+                    self.task.click(0.598, 0.902, after_sleep=0.25)
+                    next_click = self.task.active_time() + 0.75
+            elif tab := active_tab(reference_frame(frame)):
+                return tab
+            self.task.sleep(0.05)
+        raise HomeReadError("Backpack did not open")
 
-    def _select(self, tab, current):
+    def _wait(self, tab, *, select=False):
         x, y = TABS[tab]
-        if TABS[current][1] != y:
-            self.task.click(187 / 1920, y / 1080, after_sleep=0.16)
-            current = active_tab(self._wait())
-        if current != tab:
-            self.task.click(x / 1920, 190 / 1080, after_sleep=0.23)
-        else:
-            self.task.sleep(0.22)
-        return self._wait(tab)
+        next_click = 0
+        baseline = None
+        stable_since = 0
+        for frame in self.task.loop(4, raise_if_time_out=False):
+            if frame is None:
+                baseline = None
+                continue
+            image = reference_frame(frame)
+            current = active_tab(image)
+            now = self.task.active_time()
+            if current != tab:
+                baseline = None
+                if select and current and now >= next_click:
+                    # Only switch categories from a recognized backpack tab.
+                    target = (187, y) if TABS[current][1] != y else (x, 190)
+                    self.task.click(target[0] / 1920, target[1] / 1080, after_sleep=0.23)
+                    next_click = now + 0.75
+            else:
+                # Two consecutive captures may show the same animation frame.
+                # Compare against a fixed sample throughout the settling interval.
+                sample = image[241:912:8, 265:1310:8]
+                if baseline is None or cv2.absdiff(baseline, sample).mean() >= 1.0:
+                    baseline = sample.copy()
+                    stable_since = now
+                elif now - stable_since >= 0.18:
+                    return image
+            self.task.sleep(0.05)
+        raise HomeReadError(f"Backpack tab did not open: {tab}")
 
     def _inspect(self, cell):
         """Only identical artwork (the two compasses) or a bad number needs a click."""
@@ -105,16 +126,12 @@ class HomeInventory:
         stock = Counter()
         if not tabs:
             return stock
-        if not self.task.ui_ensure(page_menu):
-            raise HomeReadError("Game menu did not open")
-        self.task.click(0.598, 0.902, after_sleep=0.25)
-        current = active_tab(self._wait())
+        self._open()
         try:
             for tab in TABS:
                 if tab in tabs:
-                    image = self._select(tab, current)
+                    image = self._wait(tab, select=True)
                     self._read_tab(tab, image, {i for i in wanted if backpack_tab(i) == tab}, stock)
-                    current = tab
         finally:
             self.task.send_key("esc", after_sleep=0.18)
         return stock

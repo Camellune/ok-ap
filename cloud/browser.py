@@ -12,7 +12,6 @@ from secrets import token_hex
 
 import cv2
 import psutil
-import win32con
 import win32gui
 import win32process
 from ok.device.capture_methods.browser import FAKE_POINTER_LOCK_JS, FRAME_SOURCE_TIMEOUT, BrowserCaptureMethod
@@ -232,14 +231,20 @@ class BrowserSession(BrowserCaptureMethod):
         pid = next(p["id"] for p in info["processInfo"] if p["type"] == "browser")
         self.exe_full_path = psutil.Process(pid).exe()
         async with self.browser.expect_page() as new_page:
-            await browser_cdp.send(
+            target = await browser_cdp.send(
                 "Target.createTarget",
                 {"url": "about:blank", "newWindow": True, "background": True, "windowState": "minimized"},
+            )
+            # Edge may report the first target as minimized while its native
+            # window is still active. Have Edge release focus itself. Calling
+            # ShowWindow from this process can leave a minimized HWND active.
+            window = await browser_cdp.send("Browser.getWindowForTarget", {"targetId": target["targetId"]})
+            await browser_cdp.send(
+                "Browser.setWindowBounds", {"windowId": window["windowId"], "bounds": {"windowState": "minimized"}}
             )
         self.page = page = await new_page.value
         await browser_cdp.detach()
         self.hwnd = await self._window_for(pid)
-        win32gui.ShowWindow(self.hwnd, win32con.SW_SHOWMINNOACTIVE)
         cdp = await self.browser.new_cdp_session(page)
         await cdp.send("Emulation.setFocusEmulationEnabled", {"enabled": True})
 
@@ -322,7 +327,7 @@ class BrowserSession(BrowserCaptureMethod):
         for _ in range(50):
             windows = []
             win32gui.EnumWindows(collect, windows)
-            if len(windows) == 1:
+            if len(windows) == 1 and win32gui.IsIconic(windows[0]) and win32gui.GetForegroundWindow() != windows[0]:
                 return windows[0]
             await asyncio.sleep(0.05)
         raise RuntimeError("无法确定云游戏专用浏览器窗口")

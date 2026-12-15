@@ -207,7 +207,9 @@ class AccountMixin(AccountOverrideMixin, BaseGameTask):
                 )
                 self._logged_in = False
                 self.login_flow(username)
-            else:
+            elif not vars(self).get("queue_context"):
+                # A single-account queue already applied the row's overrides. Keep
+                # its account available to DailyFeature without patching get twice.
                 self.set_current_account("", "")
 
             yield repeat_idx, repeat_times

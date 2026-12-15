@@ -16,7 +16,7 @@ from src.config import config
 from src.route.collect_scheduler import CollectScheduler
 from src.route.default_scheduler import PointResult
 from src.route.navigation import RouteNavigationError
-from src.tasks.onetime.run_route_task import RunRouteTask
+from src.tasks.onetime.super_queue_task import SuperQueueTask
 
 FIXTURES = Path(__file__).parent / "fixtures" / "gathering"
 
@@ -49,7 +49,7 @@ class TestCollectRoute(unittest.TestCase):
         executor.blocked_by_pause.return_value = False
         executor.feature_set = self.templates
         executor.method.width, executor.method.height = 1920, 1080
-        task = RunRouteTask(executor, SimpleNamespace(tr=str))
+        task = SuperQueueTask(executor, SimpleNamespace(tr=str))
         frames = iter(timeline)
         now = 0.0
 

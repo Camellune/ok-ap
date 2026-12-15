@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QWidget
 
 from cloud import browser
 from cloud.launcher import WindowDevices
-from cloud.window_route import RunRouteTask
+from cloud.window_route import SuperQueueTask
 from src.core.game_window import ManualCaptureError, capture_manual_frame
 from src.interaction import mouse
 from src.interaction.child_session import GameChildSessionInteraction
@@ -145,7 +145,7 @@ class WindowChoiceTests(unittest.TestCase):
             self.assertIn(entry, exported)
 
     def test_route_uses_cloud_hud_only_on_the_selected_backend(self):
-        task = object.__new__(RunRouteTask)
+        task = object.__new__(SuperQueueTask)
         task._executor = self.manager
         task.find_feature = Mock(return_value=None)
         with patch("cloud.route.party_and_minimap_visible", return_value=True) as cloud_hud:
@@ -227,7 +227,7 @@ class WindowChoiceTests(unittest.TestCase):
                 with patch.object(mouse, "user32") as system_input:
                     interaction = self.manager.interaction
                     assert isinstance(interaction, CloudInteraction)
-                    task = object.__new__(RunRouteTask)
+                    task = object.__new__(SuperQueueTask)
                     task._control = None
                     task._executor = SimpleNamespace(
                         device_manager=self.manager,

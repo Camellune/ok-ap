@@ -1,18 +1,37 @@
 """Dispatch independent production batches and reconcile them with a single shared scan."""
 
+import math
+import time
 from collections import Counter, defaultdict
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from src.data.home_buildings import HomeBuilding
 from src.data.page import page_home
 from src.home.buildings import BuildingNavigator
 from src.home.harvest import claim_home
 from src.home.inventory import HomeInventory
-from src.home.planner import PARTICLES, plan_orders
+from src.home.planner import PARTICLES, Batch, plan_orders
 from src.home.production import ProductionPanel
 from src.home.reading import HomeReadError
-from src.home.terminal import MAX_QUANTITY, terminal_store
-from src.home.workshop import Workshop
+from src.home.terminal import MAX_QUANTITY, Slot, terminal_store
+from src.home.workshop import Running, Workshop
+
+
+@dataclass(frozen=True)
+class Visit:
+    check_at: float = 0
+    yielded: bool = False
+    progressed: bool = False
+    blocked: bool = False
+
+
+def estimated_check(slots):
+    # Jobs on one building are serial. Buildings work in parallel.
+    ends = {}
+    for slot in slots:
+        batch = Batch(slot.item, slot.quantity, ())
+        ends[slot.building] = max(ends.get(slot.building, 0), slot.started) + batch.seconds
+    return max(ends.values(), default=0)
 
 
 class TerminalRunner:
@@ -25,7 +44,7 @@ class TerminalRunner:
         self.page = 0
         self.current = None
 
-    def _index(self, jobs):
+    def _index(self, jobs, *, exhaustive=False):
         needed = {b for job in jobs for b in job.recipe.buildings}
         self.nav.ensure_list()
         for page in range(self.nav.MAX_SCROLLS):
@@ -36,7 +55,7 @@ class TerminalRunner:
             for building in needed:
                 for target in self.nav.cards(building, frame).values():
                     self.locations[building].append((page, target))
-            if all(any(b in self.locations for b in j.recipe.buildings) for j in jobs):
+            if not exhaustive and all(any(b in self.locations for b in j.recipe.buildings) for j in jobs):
                 break
         self.task.log_info(f"Terminal building positions: { {b.value: len(v) for b, v in self.locations.items()} }")
 
@@ -45,11 +64,11 @@ class TerminalRunner:
             self.nav.close()
             self.current = None
 
-    def _open(self, building):
-        if self.current and self.current.building == building:
+    def _open(self, building, *, location=None):
+        if location is None and self.current and self.current.building == building:
             return self.current
         self._close()
-        page, target = self.locations[building][0]
+        page, target = location if location is not None else self.locations[building][0]
         self.nav.seek(self.page, page)
         self.page = page
         self.nav.open(building, target)
@@ -59,11 +78,12 @@ class TerminalRunner:
     def _finish_visit(self):
         self._close()
         self.task.send_key("esc", after_sleep=0.25)
-        self.task.ui_ensure(page_home)
+        if self.task.ui_ensure(page_home) is False:
+            raise HomeReadError("Could not leave production")
         self.locations.clear()
         self.page = 0
 
-    def refresh(self, *, collected=False, replenish=True):
+    def refresh(self, *, collected=False, replenish=True, verified_only=False):
         with self.store.edit() as state:
             state.stale = True
             self.issued.update(r.item for r in state.pending if r.source == "rule")
@@ -71,7 +91,7 @@ class TerminalRunner:
             claim_home(self.task)
         counts = HomeInventory(self.task).scan()
         with self.store.edit() as state:
-            state.snapshot(counts)
+            state.snapshot(counts, verified_only=verified_only)
             if replenish:
                 state.replenish(self.issued)
         return state
@@ -82,7 +102,7 @@ class TerminalRunner:
         job = next(j for j in plan.jobs if any(k == PARTICLES for k, _ in j.inputs))
         return self._open(HomeBuilding.ELEMENTAL_KILN).particle_stock(job.recipe, plan.used[PARTICLES])
 
-    def fulfil_orders(self, orders, *, kiln):
+    def fulfil_orders(self, orders, *, kiln, followup=False):
         """The board has already harvested and submitted ready cards. Share its one baseline scan."""
         state = self.refresh(collected=True, replenish=False)
         accepted, plan = plan_orders(orders, state.stock, kiln=kiln)
@@ -95,16 +115,11 @@ class TerminalRunner:
                 stock[PARTICLES] = self._particles(plan)
             if PARTICLES in stock or any(self.locations.keys().isdisjoint(j.recipe.buildings) for j in plan.jobs):
                 accepted, plan = plan_orders(orders, stock, kiln=kiln, buildings=self.locations.keys())
-            if not plan.jobs or state.pending or state.rules:
-                self._finish_visit()
+            self._finish_visit()
         with self.store.edit() as state:
-            state.order(plan.targets + plan.kept, kiln=kiln)
+            state.order(plan.targets + plan.kept, kiln=kiln, followup=accepted if followup else ())
             state.replenish(self.issued)
-        self.run()
-        # A ready button is still checked on the board before spending anything.
-        current = self.store.read().stock
-        ready, _ = plan_orders(accepted, current, buildings=set())
-        return len(ready)
+        return len(accepted)
 
     def _reserve_start(self, item, count):
         with self.store.edit() as state:
@@ -146,6 +161,9 @@ class TerminalRunner:
             with self.store.edit() as state:
                 state.uncertain -= Counter({job.item: count})
                 state.running[job.item] += count
+                state.slots.append(Slot(building.value, running.slot, job.item, count, time.time(), state.updated))
+                state.next_check = estimated_check(state.slots)
+                state.issued = sorted(self.issued)
             active[building].append(running)
             for key, cost in job.inputs:
                 available[key] -= cost * count
@@ -154,13 +172,56 @@ class TerminalRunner:
                 pending.append(replace(job, quantity=job.quantity - count))
         return active
 
-    def _wait_for_wave(self, active):
-        due = {b: rows[0].started + max(1, sum(r.batch.seconds for r in rows) * 0.5) for b, rows in active.items()}
+    def _restore_wave(self, state):
+        groups = defaultdict(list)
+        now = time.time()
+        for row in state.slots:
+            batch = Batch(row.item, row.quantity, ())
+            groups[HomeBuilding(row.building)].append(
+                Running(batch, row.index, self.task.active_time() - max(0, now - row.started))
+            )
+        self._index([r.batch for group in groups.values() for r in group], exhaustive=True)
+        for building, rows in groups.items():
+            candidates = self.locations[building]
+            if len(candidates) > 1:
+                # The list may have reordered while away. Only the current visit's
+                # detail panels can identify the building holding the entire wave.
+                matches = []
+                for location in candidates:
+                    worker = self._open(building, location=location)
+                    try:
+                        if worker.matches_slots(rows):
+                            matches.append(location)
+                    finally:
+                        self._close()
+                self.locations[building] = matches
+            if len(self.locations[building]) != 1:
+                self._finish_visit()
+                raise HomeReadError(self.task.tr("有批次尚未核实入包，请检查游戏后更新库存。"))
+        return groups
+
+    def _wait_for_wave(self, active, check_at, threshold, should_yield, resumed):
+        # The first slot inspection and the merged inventory scan have different deadlines.
+        due = {
+            b: self.task.active_time()
+            if resumed
+            else rows[0].started + max(1, sum(r.batch.seconds for r in rows) * 0.5)
+            for b, rows in active.items()
+        }
         for _ in self.task.loop(float("inf"), yield_frame=False):
             if not due:
-                return
+                return None
+            self.task.executor.check_enabled()
+            if check_at - time.time() > threshold:
+                return Visit(check_at)
+            if should_yield and should_yield():
+                return Visit(check_at, yielded=True)
             building = min(due, key=due.__getitem__)
-            self.task.sleep(max(0, due[building] - self.task.active_time()))
+            delay = due[building] - self.task.active_time()
+            if should_yield and delay > 0.25:
+                self.task.sleep(0.25)
+                continue
+            self.task.sleep(max(0, delay))
             worker = self._open(building)
             for running in reversed(active[building]):
                 remaining = worker.remaining(running)
@@ -169,27 +230,45 @@ class TerminalRunner:
                     made = running.batch.quantity - remaining
                     delay = (now - running.started) * remaining / made if made else 15
                     due[building] = now + max(1, min(delay, running.batch.seconds))
+                    if resumed and should_yield:
+                        # A wake checks one wave. It may not monopolize the highest priority.
+                        next_check = time.time() + max(5, due[building] - now)
+                        with self.store.edit() as state:
+                            state.next_check = next_check
+                            for slot in state.slots:
+                                if slot.building == building.value and slot.index == running.slot:
+                                    slot.observed = max(slot.observed, made)
+                        return Visit(next_check)
                     break
             else:
                 del due[building]
+        return None
 
-    def run(self, *, refresh=False):
+    def advance(self, *, threshold=math.inf, should_yield=None, refresh=False, wake=False):
+        """Visit at most one production wave. A later visit rebuilds all UI coordinates."""
         state = self.store.read()
-        if refresh or not state.updated or state.stale:
-            state = self.refresh()
-        for _ in self.task.loop(float("inf"), yield_frame=False):
-            self.task.executor.check_enabled()
+        self.issued.update(state.issued)
+        resumed = bool(state.slots and not refresh)
+        if state.uncertain and not refresh:
+            raise HomeReadError(self.task.tr("有批次尚未核实入包，请检查游戏后更新库存。"))
+        if resumed:
+            if state.next_check - time.time() > threshold:
+                return Visit(state.next_check)
+            active = self._restore_wave(state)
+        else:
+            if refresh or not state.updated or state.stale:
+                state = self.refresh()
             if state.uncertain or state.running:
                 raise HomeReadError(self.task.tr("有批次尚未核实入包，请检查游戏后更新库存。"))
+            # A completed scan may have committed just before a process interruption.
+            if wake:
+                return Visit(progressed=True)
             plan = state.schedule()
             if not plan.jobs:
-                if self.locations:
-                    self._finish_visit()
                 if state.pending:
                     self.task.log_warning(self.task.tr("原料不足，已保留请求。"))
-                return
-            if not self.locations:
-                self._index(plan.jobs)
+                return Visit(blocked=bool(state.pending))
+            self._index(plan.jobs)
             available = state.stock - state.delivery
             if plan.used[PARTICLES]:
                 available[PARTICLES] = self._particles(plan)
@@ -198,6 +277,23 @@ class TerminalRunner:
             if not active:
                 self._finish_visit()
                 raise HomeReadError(self.task.tr("没有可用的建筑、空位或原料，已保留请求。"))
-            self._wait_for_wave(active)
-            self._finish_visit()
-            state = self.refresh()
+            state = self.store.read()
+        pending = self._wait_for_wave(active, state.next_check, threshold, should_yield, resumed)
+        self._finish_visit()
+        if pending:
+            return pending
+        state = self.refresh(verified_only=resumed)
+        if state.uncertain or state.running:
+            raise HomeReadError(self.task.tr("有批次尚未核实入包，请检查游戏后更新库存。"))
+        if not state.pending and state.issued:
+            with self.store.edit() as update:
+                update.issued.clear()
+        return Visit(progressed=True)
+
+    def run(self, *, refresh=False):
+        for _ in self.task.loop(float("inf"), yield_frame=False):
+            self.task.executor.check_enabled()
+            visit = self.advance(refresh=refresh)
+            refresh = False
+            if not visit.progressed:
+                return

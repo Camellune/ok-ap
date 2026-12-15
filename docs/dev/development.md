@@ -38,6 +38,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/tasks/onetime/` | 一次性任务 |
 | `src/home/` | [家园操作与调度](home_refactor.md)。收菜、孵化、背包、建筑导航、生产面板、库存快照、物品规划、批次调度和共用 OCR。每次运行由宿主任务提供取帧、输入和活跃时间 |
 | `src/home/orders/` | 订单看板识别、需求读取和交单确认 |
+| `src/super_queue/` | [超级队列](super_queue.md)的方案、日历、调度状态和持久化。游戏调用与任务配置隔离放在 `src/tasks/` |
 | `src/route/` | 路线与运行方案存储、分段录制、导航回放、每条路线的配置加载与调度器（刷闪、收集） |
 | `src/patrol/` | 巡游计划存储、飞行调度、发现定位、进度快照和报告。复用路线的定位、转向、停稳和按键释放 |
 | `src/tasks/trigger/` | 触发式任务 |
@@ -349,7 +350,7 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 
 ### 巡游调度器
 
-`RunPatrolTask` 从 `user_data/patrol/<目录>/` 加载一条巡游。编辑器只读数据，首次创建时复制
+`SuperQueueTask` 从 `user_data/patrol/<目录>/` 加载一条巡游。编辑器只读数据，首次创建时复制
 `src/patrol/default_meta.py`。每次运行重新加载该目录的 `meta.py`，支持同包相对导入。
 工坊版本从已核对信任的同一份临时副本加载代码和数据。需要长期保存的结果写到作品目录外。
 
@@ -367,8 +368,9 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 全程、子路线和单点均可携带 `options` 对象。编辑、调序、合并和分享会保留这些参数。
 在「巡游管理」中可直接新增、导入、调序、重命名、删除子路线，或将多条巡游合并为一条新巡游。
 
-「巡游队列」按顺序执行一遍，每项独立加载调度器并输出报告。管理页单独启动时保留已配队列。
-巡游队列方案存放在 `user_data/configs/patrol_plans.json`。
+巡游作为超级队列成员运行，每项独立加载调度器并输出报告。管理页可单独试跑。
+旧 `user_data/configs/patrol_plans.json` 只用于导入。
+
 跨图巡游报告除总览 `map.png` 外，还会为每张地图单独输出 `map_<area_id>.png`。
 
 ```json
@@ -453,7 +455,10 @@ META = {"name": "悬停巡游", "scheduler": Survey}
 传送落点仍需在 3 米内，主界面等待超时
 （`MapArrivalTimeout`）或区域地图定位失败时可用小地图复核。临时传送错误最多重试一次。
 
-默认 `run()` 允许在同一程序会话内续跑。`RunPatrolTask` 按队列顺序、队列项序号和巡游计划核对中断记录，
+默认 `run()` 逐点保存进度，只有完成当前子路线后才允许高优先级成员插队。
+正常让位后从下一条子路线开始，异常中断时可从最后完成的点恢复。
+`SuperQueueTask` 按成员 ID 和目录内容摘要核对持久化进度。
+管理页单次试跑仅保留当前会话的中断进度。
 每次仍通过 `local_package` 加载并验证当前作品。已完成的子路线直接跳过。水平飞行中断时，
 原地续跑需要识别到飞行高度控件，区域地图和停稳后的小地图位置也要分别通过检查。
 距中断位置 8 米内可继续。若沿未完成的航段向前滑行，允许距中断位置最多 24 米，
@@ -466,20 +471,16 @@ GUI 读取任务发布的 `Progress` 快照。地图、报告和工坊预览共�
 
 ### 路线导航与类型扩展
 
-所有路线共用一次性任务 `RunRouteTask`。在「路线管理」中选中路线，
+所有路线由 `SuperQueueTask` 接入游戏执行器。在「路线管理」中选中路线，
 点击「打开路线目录」，即可找到 **`user_data/route/<路线目录>/meta.py`**。
 每条路线独立配置，两个同为 `shiny` 的目录可以使用完全不同的调度器。
 
-任务启动时固定「路线队列」和「循环运行」设置。队列按目录名保存顺序，允许重复。每项开始时重新加载路线，创建独立调度器，执行一次。默认在队尾结束，开启循环后才回到第一项。停止、发现闪光或无法恢复的异常会中止整个队列。从路线管理启动时只运行当前选择一次，保留已保存的任务配置。
+路线按目录名引用。每项启动时重新加载并创建独立调度器。
+默认顺序调度器在子路线结束后保存下一个索引。覆盖 `run()` 的策略需自行声明可恢复的位置。
+管理页试跑只执行当前路线一次。连续执行、插队、恢复、冷却和重试见[超级队列实现说明](super_queue.md)。
 
-`RunRouteTask.json` 中原有的「路线」字符串在加载前转换为「路线队列」列表，
-空选择转换为空列表。循环默认关闭。队列属于本机任务配置，
-分享路线时无需修改 V3 文件。
-
-「保存方案」将当前设置写入 `user_data/configs/route_plans.json`。
-每个方案名对应一个对象，`queue` 按顺序保存路线目录名，`repeat` 保存循环开关。
-「读取方案」将两项写回任务配置并刷新界面。重置任务或删除路线后，
-已保存的方案仍可读取，缺失的目录在原位置显示为「不可用」。
+新方案保存到 `user_data/configs/super_queue_plans.json`。旧路线任务 JSON 和
+`user_data/configs/route_plans.json` 只供用户主动导入草稿。导入不更改 V3 文件和旧配置。
 
 新建时从内置模板选择「刷闪」或「收集」，默认选择「刷闪」。
 `RouteStore` 在新建或 V3 路线缺少 `meta.py` 时复制 `src/route/default_meta.py`，
@@ -740,7 +741,9 @@ OpenVINO 复核全部野外候选及小地图存疑候选的 33×33 裁片，
 ### 角色模板与账号数据
 
 只有本项目功能自行读写的持久化用户数据放入 `./user_data/`。
-角色头像和绑定在 `char/`，路线方案在 `configs/route_plans.json`，账号覆盖在
+角色头像和绑定在 `char/`，超级队列方案在 `configs/super_queue_plans.json`。旧的路线和巡游方案只供手动导入。
+正式运行快照在 `super_queue/runtime.json`，试跑中未核实的操作单独保存在 `super_queue/runtime.trial.json`。
+家园终端账本在 `home/terminal.json`。账号覆盖在
 `configs/account_scoped_overrides.json`，日常任务生成的汇总在 `reports/`。首次访问账号覆盖时，如果新文件尚未建立，
 存储层会迁入原先的 `./configs/account_scoped_overrides.json`。两个文件都存在时优先使用新文件，旧文件保留在原位。
 

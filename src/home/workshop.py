@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from src.data.feature_list import FeatureList
 from src.data.home_orders import BACKPACK_ITEMS
 from src.home.planner import PARTICLES, Batch
-from src.home.production import QUEUE_SLOT_CENTERS, ProductionPanel
+from src.home.production import QUEUE_CAPACITY, QUEUE_SLOT_CENTERS, ProductionPanel
 from src.home.reading import HomeReadError, ratio, recognize
 from src.image.home_items import detail_area, item_score, reference_frame
 from src.image.home_recipes import material_choice_info, material_slot_selected, product_grade
@@ -177,6 +177,25 @@ class Workshop:
         )
         self.task.log_info(f"Queued {self.building}: {job.recipe.name} × {started.quantity}")
         return Running(replace(job, quantity=started.quantity), started.slot, started.started)
+
+    def matches_slots(self, rows: list[Running]) -> bool:
+        """Disambiguate buildings of the same type without collecting or starting anything."""
+        frame, free = self.panel.wait_queue("production slots on return")
+        if any(row.slot >= QUEUE_CAPACITY - free for row in rows):
+            return False
+        for row in rows:
+            quantity = self.panel.slot_quantity(frame, row.slot)
+            if quantity is None:
+                # An unreadable occupied slot could be a second match.
+                raise HomeReadError(f"Cannot read {self.building} slot {row.slot + 1}")
+            if quantity != row.batch.quantity:
+                return False
+            # The icon sits below the count's baseline on the tilted queue panel.
+            y = round(1080 * QUEUE_SLOT_CENTERS[row.slot]) + 17
+            area = detail_area(frame, (250 + 3 * row.slot, y, 80))
+            if item_score(area, BACKPACK_ITEMS[row.batch.item].icon) < 0.70:
+                return False
+        return True
 
     def remaining(self, running: Running) -> int:
         """Observe only. A ready slot calls for a refresh, never an inventory credit."""

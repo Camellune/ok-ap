@@ -72,6 +72,16 @@ class WindowChoiceApp(OK):
         self.cloud_profile = cloud_profile
         super().__init__(config)
 
+    def get_onetime_task(self, task):
+        if isinstance(task, str) and task.rsplit(".", 1)[-1] in {
+            "RunRouteTask",
+            "RunPatrolTask",
+            "运行路线",
+            "运行巡游",
+        }:
+            raise ValueError("Legacy task removed. Open Super Queue and import its plan.")
+        return super().get_onetime_task(task)
+
     def init_device_manager(self):
         if self.device_manager is None:
             self.device_manager = WindowDevices(

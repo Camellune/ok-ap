@@ -13,7 +13,7 @@ class HomeOrderTask(BaseGameTask):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.name = "一键家园订单"
-        self.description = "提交家园订单，并在材料充足时安排建筑并行制作。"
+        self.description = "提交可交付的家园订单，缺少的物品加入家园终端。"
         self.icon = Icons.Task
         self.default_config = {"提交普通订单": False, "使用元素石炉转换": False}
 
@@ -31,19 +31,11 @@ class HomeOrderTask(BaseGameTask):
             if state.updated:
                 with terminal_store.edit() as state:
                     state.stale = True
+                    state.order({}, kiln=False)
             return
-        try:
-            count = TerminalRunner(self).fulfil_orders(scan.orders, kiln=self.config.get("使用元素石炉转换", False))
-            if count:
-                # Delivery invalidates the snapshot. Defer the next scan until it is needed.
-                with terminal_store.edit() as state:
-                    state.stale = True
-                delivery = board.scan(
-                    deliver_limit=count, on_submit=lambda n: self.info_set(counter, scan.submitted + n)
-                )
-                if delivery.submitted < count:
-                    self.log_warning("Some planned orders could not be delivered")
-        finally:
-            with terminal_store.edit() as state:
-                state.delivery.clear()
+        TerminalRunner(self).fulfil_orders(
+            scan.orders,
+            kiln=self.config.get("使用元素石炉转换", False),
+            followup=vars(self).get("queue_production", False),
+        )
         self.log_info("Home order processing finished")

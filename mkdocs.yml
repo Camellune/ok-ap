@@ -80,5 +80,6 @@ nav:
   - 开发:
     - 快速上手: dev/quickstart.md
     - 开发指南: dev/development.md
+    - 超级队列: dev/super_queue.md
     - Action 生命周期: dev/action_lifecycle.md
     - 祖赞卡之梯判定分析: dev/jenga_judgment.md

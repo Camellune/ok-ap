@@ -2675,3 +2675,342 @@ msgstr "Calabaza dorada radiante"
 
 msgid "耀目的派派"
 msgstr "Paipai radiante"
+
+msgid "UTC 偏移（分钟）"
+msgstr "Desfase UTC (min)"
+
+msgid "一次"
+msgstr "Una vez"
+
+msgid "一次性任务"
+msgstr "Tarea única"
+
+msgid "一键收集家园并扫描背包，按补货规则下单。"
+msgstr "Recoge los productos del hogar, revisa la mochila y solicita reposiciones."
+
+msgid "下次运行"
+msgstr "Próxima ejecución"
+
+msgid "串流恢复次数已耗尽。"
+msgstr "Se agotaron los intentos de recuperar la transmisión."
+
+msgid "仅在固定账号和设备上异常退出后自动续跑"
+msgstr "Reanudar tras un fallo solo con esta cuenta y dispositivo fijos"
+
+msgid "仅运行所选路线一次。多路线和循环请在「超级队列」中设置。"
+msgstr "Ejecuta la ruta una vez. Usa la Supercola para varias rutas y bucles."
+
+msgid "从开始起算"
+msgstr "Desde el inicio"
+
+msgid "从结束起算"
+msgstr "Desde el final"
+
+msgid "任务参数已变化，请重新配置。"
+msgstr "Los parámetros cambiaron. Vuelve a configurarlos."
+
+msgid "任务执行失败"
+msgstr "Falló la tarea"
+
+msgid "允许迟到（秒）"
+msgstr "Tolerancia (s)"
+
+msgid "冷却中"
+msgstr "En espera"
+
+msgid "冷却起点"
+msgstr "Inicio de espera"
+
+msgid "冷却（秒）"
+msgstr "Espera (s)"
+
+msgid "制作"
+msgstr "Fabricar"
+
+msgid "参数覆盖（JSON）"
+msgstr "Ajustes (JSON)"
+
+msgid "只写需要覆盖的参数。支持检查点的任务可在安全位置让位。"
+msgstr "Indica solo los ajustes que quieras cambiar. Las tareas con puntos de control pueden ceder el turno en un lugar seguro."
+
+msgid "只读导入，原配置不会更改。"
+msgstr "Importación de solo lectura. Se conserva la configuración original."
+
+msgid "启动"
+msgstr "Iniciar"
+
+msgid "固定间隔"
+msgstr "Intervalo fijo"
+
+msgid "备注"
+msgstr "Nota"
+
+msgid "复制"
+msgstr "Duplicar"
+
+msgid "定时队列"
+msgstr "Cola programada"
+
+msgid "导入旧方案"
+msgstr "Importar anterior"
+
+msgid "已下单，待制作后再次交付。"
+msgstr "Pedido realizado. Vuelve a entregarlo tras la fabricación."
+
+msgid "已合并"
+msgstr "Combinada"
+
+msgid "已导入草稿。试跑只执行一轮，启动后持续循环。"
+msgstr "Borrador importado. La prueba ejecuta una ronda. Iniciar repite el ciclo."
+
+msgid "已暂停"
+msgstr "En pausa"
+
+msgid "已有待办"
+msgstr "Ya pendiente"
+
+msgid "已禁用"
+msgstr "Desactivado"
+
+msgid "已让位"
+msgstr "Turno cedido"
+
+msgid "已请求跳过，等待安全位置。"
+msgstr "Se solicitó omitir. Esperando un punto seguro."
+
+msgid "已跳过"
+msgstr "Omitido"
+
+msgid "已过期"
+msgstr "Vencido"
+
+msgid "开始日期"
+msgstr "Fecha inicial"
+
+msgid "当前成员"
+msgstr "Miembro actual"
+
+msgid "当前账号"
+msgstr "Cuenta actual"
+
+msgid "待核对"
+msgstr "Por verificar"
+
+msgid "循环"
+msgstr "Bucle"
+
+msgid "循环队列"
+msgstr "Cola cíclica"
+
+msgid "恢复上次运行"
+msgstr "Reanudar anterior"
+
+msgid "成员"
+msgstr "Miembro"
+
+msgid "成员长时间没有进展。"
+msgstr "Este miembro lleva demasiado tiempo sin avanzar."
+
+msgid "执行策略"
+msgstr "Reglas de ejecución"
+
+msgid "提交可交付的家园订单，缺少的物品加入家园终端。"
+msgstr "Entrega los pedidos listos y solicita lo que falta en la terminal del hogar."
+
+msgid "新建"
+msgstr "Nuevo"
+
+msgid "新方案"
+msgstr "Nuevo plan"
+
+msgid "无进展超时（秒，0 关闭）"
+msgstr "Sin avance (s, 0 desactiva)"
+
+msgid "时刻"
+msgstr "Hora del día"
+
+msgid "时间"
+msgstr "Hora"
+
+msgid "星期（周一为 1）"
+msgstr "Día (lunes = 1)"
+
+msgid "暂停"
+msgstr "Pausar"
+
+msgid "暂无方案。"
+msgstr "No hay planes guardados."
+
+msgid "最近记录"
+msgstr "Historial"
+
+msgid "正在复核"
+msgstr "Verificando"
+
+msgid "每周"
+msgstr "Semanal"
+
+msgid "每日"
+msgstr "Diario"
+
+msgid "没有可用目标，请检查配置。"
+msgstr "No hay objetivos disponibles. Revisa la configuración."
+
+msgid "添加成员"
+msgstr "Añadir miembro"
+
+msgid "目标"
+msgstr "Objetivo"
+
+msgid "目标或参数已变化，请核对检查点。"
+msgstr "El objetivo o los ajustes cambiaron. Revisa el punto de control."
+
+msgid "确认下单"
+msgstr "Confirmar pedido"
+
+msgid "等待唤醒"
+msgstr "En espera de reanudación"
+
+msgid "等待超过此秒数就挂起"
+msgstr "Suspender si la espera supera (s)"
+
+msgid "等待重试"
+msgstr "Por reintentar"
+
+msgid "类型"
+msgstr "Tipo"
+
+msgid "终端下单"
+msgstr "Pedido de terminal"
+
+msgid "结束该次执行"
+msgstr "Finalizar esta ejecución"
+
+msgid "继续"
+msgstr "Continuar"
+
+msgid "编辑成员"
+msgstr "Editar miembro"
+
+msgid "自动续跑需要填写固定账号标识。"
+msgstr "Indica una cuenta fija para reanudar automáticamente."
+
+msgid "解除隔离"
+msgstr "Quitar aislamiento"
+
+msgid "触发方式"
+msgstr "Activación"
+
+msgid "设备已变化，请先核对上次运行。"
+msgstr "El dispositivo cambió. Revisa la ejecución anterior."
+
+msgid "试跑一轮"
+msgstr "Probar un ciclo"
+
+msgid "详情"
+msgstr "Detalles"
+
+msgid "请从超级队列或家园终端启动。"
+msgstr "Inicia desde la Supercola o la terminal del hogar."
+
+msgid "请先恢复或结束上次运行的待办。"
+msgstr "Reanuda o finaliza las tareas pendientes de la ejecución anterior."
+
+msgid "请先核对游戏结果。仅结束这次执行，后续循环仍会再次运行。"
+msgstr "Comprueba el resultado en el juego. Solo finaliza esta ejecución. El miembro podrá repetirse en otros ciclos."
+
+msgid "请先添加并启用成员。"
+msgstr "Primero añade y activa un miembro."
+
+msgid "请核对账号与家园终端的归属。"
+msgstr "Verifica a qué cuenta pertenece la terminal del hogar."
+
+msgid "账号标识"
+msgstr "ID de cuenta"
+
+msgid "超级队列"
+msgstr "Supercola"
+
+msgid "跟随系统时区"
+msgstr "Usar zona horaria del sistema"
+
+msgid "跳过当前"
+msgstr "Omitir actual"
+
+msgid "运行与恢复"
+msgstr "Ejecución y recuperación"
+
+msgid "运行中"
+msgstr "En ejecución"
+
+msgid "运行中编辑的方案下次生效。请确认设备与账号一致，切换账号后需要重新核对。"
+msgstr "Los cambios se aplican al próximo inicio. Comprueba el dispositivo y la cuenta. Vuelve a verificarlos al cambiar de cuenta."
+
+msgid "运行快照与编辑方案不同"
+msgstr "El plan en ejecución difiere del borrador"
+
+msgid "运行记录已变化，请重新核对。"
+msgstr "El historial cambió. Revísalo de nuevo."
+
+msgid "连续失败次数"
+msgstr "Fallos consecutivos"
+
+msgid "重试次数"
+msgstr "Reintentos"
+
+msgid "重试耗尽后暂停队列"
+msgstr "Pausar la cola al agotar los reintentos"
+
+msgid "间隔（秒）"
+msgstr "Intervalo (s)"
+
+msgid "队列设置"
+msgstr "Ajustes de cola"
+
+msgid "队列运行中"
+msgstr "Cola activa"
+
+msgid "随队制作"
+msgstr "Fabricar con la cola"
+
+msgid "隔离时长（秒）"
+msgstr "Aislamiento (s)"
+
+msgid "预计核对背包时间 {time}"
+msgstr "Revisión prevista de la mochila a las {time}"
+
+msgid "已到期，等待安全位置。"
+msgstr "Ya es la hora. Esperando un punto seguro."
+
+msgid "操作结果未确认，请先在「运行与恢复」中核对并结束该次执行。"
+msgstr "No se ha confirmado la última acción. Revisa el resultado en «Ejecución y recuperación» y elige «Finalizar esta ejecución»."
+
+msgid "已跳过无效的旧配置或空行：{items}"
+msgstr "Se omitieron ajustes antiguos no válidos o filas vacías: {items}"
+
+msgid "订单未全部确认交付，请核对看板和终端预留。"
+msgstr "Hay entregas sin confirmar. Revisa el tablón y los artículos reservados en el terminal del hogar."
+
+msgid "同时重新绑定家园终端"
+msgstr "Vincular también el terminal del hogar a esta cuenta"
+
+msgid "重新绑定家园终端"
+msgstr "Cambiar la cuenta del terminal del hogar"
+
+msgid "请确认已切换账号。终端绑定将从「{old}」改为「{new}」，保留补货规则，清除旧库存记录。请重新盘点。"
+msgstr "Confirma que cambiaste de cuenta. El terminal pasará de «{old}» a «{new}». Se conservarán las reglas de reposición y se borrará el registro de existencias anterior. Vuelve a revisar el inventario."
+
+msgid "请先完成或取消家园待办再重新绑定。"
+msgstr "Completa o cancela las solicitudes pendientes del hogar antes de cambiar la cuenta."
+
+msgid "账号格式错误，已跳过: {line}"
+msgstr "Se omitió una cuenta con formato incorrecto: {line}"
+
+msgid "开始第 {idx}/{total} 个账号({suffix}){log_suffix}"
+msgstr "Iniciando cuenta {idx}/{total} ({suffix}){log_suffix}"
+
+msgid "第 {idx}/{total} 个账号为空，已跳过"
+msgstr "Se omitió la cuenta vacía {idx}/{total}"
+
+msgid "订单预留 {count}"
+msgstr "Reserva para pedidos: {count}"

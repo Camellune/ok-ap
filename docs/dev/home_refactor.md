@@ -12,8 +12,12 @@
 flowchart TD
     GUI[家园终端] --> Store[库存、请求与规则]
     GUI -->|更新背包库存| Inventory[HomeInventoryTask]
-    GUI -->|确认制作或继续生产| Inventory
-    Inventory --> Runner[TerminalRunner]
+    GUI -->|确认下单| Store
+    GUI -->|制作| Manual[HomeProductionTask]
+    Inventory -->|refresh| Runner[TerminalRunner]
+    Manual -->|run| Runner
+    Queue[SuperQueueTask] -->|advance| Runner
+    Queue -->|终端下单| Store
     Order[HomeOrderTask] --> Harvest[一键收集]
     Order --> Board[看板读取与提交]
     Order --> Runner
@@ -39,7 +43,7 @@ flowchart TD
 |---|---|
 | [home_item_grid.py](../../src/gui/home_item_grid.py) | 按物品 ID 显示库存、上次变化和可制作标记。中文界面按每个字的读音前缀匹配，允许混合汉字、全拼和首字母 |
 | [home_terminal_tab.py](../../src/gui/home_terminal_tab.py) | 三个页面、数量和生产计划弹窗、提交前复核、规则管理及停止操作 |
-| [home_inventory_task.py](../../src/tasks/onetime/home_inventory_task.py) | 一次性任务调用 `TerminalRunner.run(refresh=True)`。确认制作和继续生产通过执行器作业复用有效库存，避免重复收集和扫描 |
+| [home_inventory_task.py](../../src/tasks/onetime/home_inventory_task.py) | `HomeInventoryTask` 只调用 `refresh()`。隐藏的 `HomeProductionTask` 由制作按钮启动，持有运行锁后调用 `run()` |
 | [terminal.py](../../src/home/terminal.py) | `TerminalState` 记录快照、请求进度和补货规则。`TerminalStore` 用短事务和临时文件替换保存到 `user_data/home/terminal.json` |
 | [planner.py](../../src/home/planner.py) | `plan_items` 递归计算缺口，`plan_orders` 选择可完整交付的订单组合。只依赖静态数据和标准库 |
 | [scheduler.py](../../src/home/scheduler.py) | `TerminalRunner` 合并收集和扫描、索引建筑、安排并行批次、等待产物并重新规划 |
@@ -57,6 +61,8 @@ flowchart TD
 
 1. 第一次完整扫描只建立基准。
    此后每个物品的变化等于新数量减去旧数量，未持有的堆叠按 0 计算。
+   打开背包或切换分类时，只有新帧仍能确认入口或原分类才重试点击。
+   切换和滚动后，目标标签必须保持选中，物品网格连续稳定至少 0.18 秒后才读取数量。
    扫描失败保留上一次快照，标记过期。
    预览和排产使用库存副本。
 2. 制作中和待核对的数量只在观察到净增长后释放。正增量按请求确认顺序分配，每件只抵一次。净减少保留在变化记录中，已确认的进度不会倒退。全部入包的请求自动删除，部分入包的请求保留进度。旧文件中的完成记录在读取时过滤，下次保存时移除。
@@ -84,6 +90,19 @@ flowchart TD
 槽位进度只用来安排下次检查，所有可并行批次就绪后才统一收集和扫描。
 等待用宿主的 `loop` 和 `active_time`。
 用户停止后，游戏中已开工的批次继续运行。
+
+[超级队列](super_queue.md)每次调用 `advance()` 最多处理一轮并行批次。
+v2 账本兼容读取 v1。每个已确认批次记录建筑、槽位、数量、开工时间、库存基准时间与最近观察的完成量。
+同一建筑按槽位顺序估算，多个建筑取最晚完成时间。超过阈值退出面板，保存一个回访时刻。
+恢复时重新索引建筑和槽位。遇到多座同类建筑时，逐座打开详情，在稳定画面中核对本批全部槽位的物品图标和数量。
+只有一座完全匹配时才继续观察。没有匹配、存在多个匹配或无法读清待核对的数量时，保留批次并停止本次回访。
+离开过家园的批次要求对应物品的净增量与在制数量完全匹配。
+证据不足保留未结数量，不自动补开。普通刷新不能触发制作。
+
+启用随队制作时，`delivery_orders` 逐单保存物品和需求数量，`delivery` 保存汇总预留。
+回访前将 `deliver_after` 置零并标记库存过期，避免异常退出后自动重交。每次点击前用新帧核对可提交按钮、图标和需求数量。
+只有订单数按预期减少才从账本移除一张匹配的订单。部分成功时保留其余预留并停止派发，等待用户核对。
+旧账本若只有回访数量，保留预留供人工处理。换绑账号要求所有待办、批次和预留已处理，换绑后必须重新扫描库存。
 
 家园每日通过 `DailyFeature` 选择只领取或领取后补蛋，再按需买种子。孵化桩从当前屏向下按行列倒序检查，误退到外层时丢弃旧坐标，只重扫一次。买种子、地图传送和页面拓扑仍由原模块负责。
 

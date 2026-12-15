@@ -12,26 +12,25 @@ from unittest.mock import Mock, call, patch
 
 import cv2
 import numpy as np
-from ok import TaskDisabledException, og
+from ok import TaskDisabledException
 from ok.ui.qt.kit.dialogs import Dialog
-from ok.ui.qt.tasks import config_form
-from ok.util.config import Config
 from PIL import Image
 from PySide6.QtCore import QEvent, QPointF, Qt, QTimer
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QLineEdit
 
 from src.core.base_mixin.map_mixin import MapArrivalTimeout, MapLockedError, MapUnavailableError, WaypointLockedError
-from src.core.config_migration import migrate_config_file_keys
 from src.core.game_window import ManualCaptureError
 from src.gui.patrol_tab import PatrolTab
 from src.image.kibo_hunt import ShinyBadge, hunt_view
 from src.image.route_navigation import MinimapLocator
-from src.patches import cascade_dropdown_patch
 from src.patrol import PatrolPoint, PatrolScheduler, PatrolStore, PatrolSubroute
 from src.patrol.progress import Discoveries, Progress, discovery_markers, marker_position
 from src.route.navigation import RouteInputReleaseError, RouteNavigationError, RouteNavigationMixin, RoutePathBlocked
-from src.tasks.onetime.run_patrol_task import RunPatrolTask
+from src.super_queue.model import PRODUCTION, Member, Plan
+from src.super_queue.scheduler import Defer, Done, Scheduler, State, Yield
+from src.tasks.onetime.super_queue_task import SuperQueueTask
+from src.tasks.queue_members import MemberSession
 from src.workshop import installer, package
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
@@ -94,16 +93,16 @@ class PatrolTest(unittest.TestCase):
         task._watch_frames.return_value = nullcontext()
         task.active_time.return_value = 1.0
         with self.assertRaises(ValueError):
-            RunPatrolTask.run_patrol(task, row["path"])
+            SuperQueueTask.run_patrol(task, row["path"])
         task.record_options.assert_not_called()
         installer.set_trust(row["id"], installer.inspect_installed(row["id"])["digest"])
-        RunPatrolTask.run_patrol(task, row["path"])
+        SuperQueueTask.run_patrol(task, row["path"])
         task.record_options.assert_called_once_with({"wait": 1})
         installed = self.store.load(row["directory"])
         self.assertEqual(installed.start_height, -4.5)
         self.store.update(installed, points=installed.points[::-1])
         with self.assertRaises(ValueError):
-            RunPatrolTask.run_patrol(task, row["path"])
+            SuperQueueTask.run_patrol(task, row["path"])
         with self.assertRaises(ValueError):
             self.store.delete(installed)
         installer.uninstall(row["id"], preserve=True)
@@ -113,79 +112,14 @@ class PatrolTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             package.build_package(plan.directory, package.suggest_manifest(plan.directory, "patrol"))
 
-    def test_queue_migration_preserves_existing_order(self):
-        path = Path.cwd() / "RunPatrolTask.json"
-        key = self.plan.directory.name
-        with patch.object(Config, "config_folder", str(path.parent)):
-            task = RunPatrolTask(Mock(), Mock())
-            path.write_text(json.dumps({"巡游路线": key}), encoding="utf-8")
-            migrate_config_file_keys("RunPatrolTask", task.config_key_migrations)
-            self.assertEqual(json.loads(path.read_bytes())["巡游队列"], key)
-            task.load_config()
-            self.assertEqual(task.config["巡游队列"], [key])
-            task.config["巡游队列"] = [key, "other", key]
-            task.load_config()
-            self.assertEqual(task.config["巡游队列"], [key, "other", key])
-
-    def test_framework_queue_refreshes_saves_reorders_and_runs_once(self):
-        app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
-        self.enterContext(patch.object(og, "app", SimpleNamespace(tr=str)))
-        self.enterContext(patch.object(Config, "config_folder", str(Path.cwd() / "configs")))
-        self.enterContext(patch.object(config_form, "config_editor", config_form.config_editor))
-        self.enterContext(patch.object(cascade_dropdown_patch, "_PATCH_INSTALLED", False))
-        cascade_dropdown_patch.install_cascade_dropdown_patch()
-        task = RunPatrolTask(Mock(), og.app)
-        task.load_config()
-        form = config_form.ConfigForm(task, task.config, task.default_config, task.config_description, task.config_type)
-        self.addCleanup(form.close)
-        form.show()
-        app.processEvents()
-        self.assertNotIn("循环运行", task.default_config)
-        editor = form.config_widget_by_key[task.route_config_key]
-        combo = editor.rows.itemAt(0).widget().combo
-        other = self.store.create("New", 200000, 2000001)
-        self.store.update(other, points=self.plan.points)
-        combo.showPopup()
-        index = combo.findData(other.directory.name)
-        self.assertGreaterEqual(index, 0)
-        combo.setCurrentIndex(index)
-        combo.hidePopup()
-        for key in (self.plan.directory.name, other.directory.name):
-            editor.add_button.click()
-            row = editor.rows.itemAt(editor.rows.count() - 1).widget()
-            row.combo.setCurrentIndex(row.combo.findData(key))
-        editor.rows.itemAt(1).widget().up.click()
-        editor._save_plan("常用")
-        editor.rows.itemAt(0).widget().remove.click()
-        editor._load_plan("常用")
-        expected = [self.plan.directory.name, other.directory.name, other.directory.name]
-        self.assertEqual(task.config[task.route_config_key], expected)
-        self.assertFalse(Path("user_data/configs/route_plans.json").exists())
-        with patch.object(task, "run_patrol") as run, patch.object(task, "info_set"):
-            task.run()
-            self.assertEqual(
-                run.call_args_list, [call(self.plan.directory), call(other.directory), call(other.directory)]
-            )
-            run.reset_mock()
-            task.single_route_key = other.directory.name
-            task.run()
-            run.assert_called_once_with(other.directory)
-            self.assertIsNone(task.single_route_key)
-            self.assertEqual(task.config[task.route_config_key], expected)
-            run.reset_mock()
-            task.executor.check_enabled.side_effect = [None, TaskDisabledException()]
-            with self.assertRaises(TaskDisabledException):
-                task.run()
-            run.assert_called_once_with(self.plan.directory)
-
     def test_manual_capture_uses_fresh_frames_and_matches_the_selected_map(self):
         frame = np.zeros((1080, 1920, 3), np.uint8)
         frame[298:782, 548:1372] = cv2.imread(str(FIXTURES / "map/village.webp"))
-        task = object.__new__(RunPatrolTask)
+        task = object.__new__(SuperQueueTask)
         with (
-            patch.object(RunPatrolTask, "executor", Mock()),
-            patch.object(RunPatrolTask, "tr", staticmethod(str)),
-            patch("src.tasks.onetime.run_patrol_task.capture_manual_frame", return_value=frame) as capture,
+            patch.object(SuperQueueTask, "executor", Mock()),
+            patch.object(SuperQueueTask, "tr", staticmethod(str)),
+            patch("src.tasks.onetime.super_queue_task.capture_manual_frame", return_value=frame) as capture,
         ):
             point = task.capture_point(200000)
             self.assertLess(math.dist(point.xz, self.plan.origin), 1)
@@ -394,7 +328,11 @@ class PatrolTest(unittest.TestCase):
         app.processEvents()
         key = self.plan.directory.name
         task = SimpleNamespace(
-            enabled=False, progress=None, route_config_key="巡游队列", config={"巡游队列": [key, "other", key]}
+            enabled=False,
+            running=False,
+            progress=None,
+            route_config_key="巡游队列",
+            config={"巡游队列": [key, "other", key]},
         )
         tab.executor = Mock(current_task=None)
         tab.executor.get_task_by_class.return_value = task
@@ -420,7 +358,7 @@ class PatrolTest(unittest.TestCase):
             tab.delete.click()
             delete.assert_called_once()
         self.assertEqual(seen, ["重命名", "删除巡游", "删除巡游"])
-        self.assertEqual(task.config["巡游队列"], ["other"])
+        self.assertEqual(task.config["巡游队列"], [key, "other", key])
 
     def flight(self):
         task = Mock(paused=False, tr=str)
@@ -787,8 +725,9 @@ class PatrolTest(unittest.TestCase):
     def interrupted_task(self, plan, *, copies=1, failure=TaskDisabledException):
         task = self.flight().task
         task.single_route_key = task.interrupted = None
-        task._configured_queue.return_value = (plan.directory.name,) * copies
-        task.run_patrol = RunPatrolTask.run_patrol.__get__(task)
+        task.single_route_key = plan.directory.name
+        task.single_kind = "patrol"
+        task.run_patrol = SuperQueueTask.run_patrol.__get__(task)
         task._watch_frames.return_value = nullcontext()
         self.enterContext(patch.object(PatrolScheduler, "detect", return_value=()))
         self.enterContext(patch.object(PatrolScheduler, "on_point", task.arrived))
@@ -802,7 +741,7 @@ class PatrolTest(unittest.TestCase):
 
         task._follow_line.side_effect = stop_on_last_leg
         with self.assertRaises(failure):
-            RunPatrolTask.run(task)
+            SuperQueueTask._single(task, task.single_route_key)
         self.assertFalse(self.held)
         self.assertEqual(task.progress.completed, set(range(len(plan.points) - 1)))
         self.assertEqual(task.progress.state, "stopped" if failure is TaskDisabledException else "failed")
@@ -812,10 +751,59 @@ class PatrolTest(unittest.TestCase):
         self.presses.clear()
         return task
 
+    def test_due_promise_waits_for_subroute_and_resume_skips_completed_flight(self):
+        key = self.plan.directory.name
+        plan = self.store.merge("Two", [key, key])
+        scheduler = self.flight()
+        scheduler.plan = plan
+        task = scheduler.task
+        task.skip_id = ""
+        task.blocked = set()
+        member = Member("patrol", plan.directory.name)
+        queue = Scheduler(State(Plan((member,), production=True)))
+        queue.apply(queue.acquire(PRODUCTION.id, 0), Defer(5, {}), 0)
+        run = queue.acquire(member.id, 1)
+        task.queue_context = session = MemberSession(task, queue, run)
+        saved = []
+        task.persist.side_effect = lambda: saved.append(run.checkpoint["completed"])
+        with patch("src.tasks.queue_members.time") as clock:
+            clock.time.return_value = 6
+            scheduler.execute()
+        self.assertEqual(saved, [[0], [0, 1]])
+        self.assertEqual(task.progress.state, "yielded")
+        assert isinstance(session.result, Yield)
+        queue.apply(run, session.result, 6)
+        self.assertEqual(queue.select(6), PRODUCTION.id)
+        queue.apply(queue.acquire(PRODUCTION.id, 6), Done(), 7)
+        self.assertEqual(queue.select(7), member.id)
+
+        resumed = PatrolScheduler(task, plan)
+        resumed.detect = lambda frame: ()
+        resumed.resume_from(task.progress)
+        task.queue_context = MemberSession(task, queue, queue.acquire(member.id, 7))
+        self.position = plan.origin
+        resumed.execute()
+        self.assertEqual(task.progress.state, "completed")
+        self.assertEqual(task.teleport_to.call_count, 2)
+        self.assertEqual(task._follow_line.call_count, 4)
+        self.assertEqual(saved[-1], [0, 1, 2, 3])
+
+    def test_manual_skip_still_stops_after_a_patrol_point(self):
+        scheduler = self.flight()
+        task = scheduler.task
+        member = Member("patrol", self.plan.directory.name)
+        queue = Scheduler(State(Plan((member,))))
+        run = queue.acquire(member.id, 1)
+        task.queue_context = MemberSession(task, queue, run)
+        task.skip_id = run.id
+        scheduler.execute()
+        self.assertEqual(run.checkpoint["completed"], [0])
+        task._follow_line.assert_called_once()
+
     def test_resume_same_queue_occurrence_in_place_and_clear_after_success(self):
-        task = self.interrupted_task(self.plan, copies=2, failure=RoutePathBlocked)
+        task = self.interrupted_task(self.plan, copies=1, failure=RoutePathBlocked)
         previous_report = task.progress.report
-        RunPatrolTask.run(task)
+        SuperQueueTask._single(task, task.single_route_key)
         task.teleport_to.assert_not_called()
         task._ensure_airborne.assert_called_once_with(allow_takeoff=False)
         task._follow_line.assert_called_once()
@@ -826,8 +814,8 @@ class PatrolTest(unittest.TestCase):
         self.assertEqual(doc["resumed_from"], previous_report.name)
         self.assertEqual(doc["completed_segments"], [1, 2])
         self.assertEqual(json.loads((previous_report / "report.json").read_bytes())["status"], "failed")
-        RunPatrolTask.run(task)
-        self.assertEqual(task.teleport_to.call_count, 2)
+        SuperQueueTask._single(task, task.single_route_key)
+        self.assertEqual(task.teleport_to.call_count, 1)
 
     def test_moved_player_rebuilds_only_the_interrupted_subroute_without_repeating_actions(self):
         key = self.plan.directory.name
@@ -835,7 +823,7 @@ class PatrolTest(unittest.TestCase):
         task = self.interrupted_task(merged)
         task.get_player_position.return_value = SimpleNamespace(area_id=100000)
         self.position = self.plan.origin
-        RunPatrolTask.run(task)
+        SuperQueueTask._single(task, task.single_route_key)
         task.teleport_to.assert_called_once()
         self.assertEqual(task._follow_line.call_count, 2)
         self.assertEqual(self.presses, ["space", "w", "space", "w", "ctrl"])
@@ -864,7 +852,7 @@ class PatrolTest(unittest.TestCase):
         task = self.interrupted_task(self.plan)
         edited = self.store.update(self.plan, start_height=3)
         self.position = self.plan.origin
-        RunPatrolTask.run(task)
+        SuperQueueTask._single(task, task.single_route_key)
         task.get_player_position.assert_not_called()
         task.teleport_to.assert_called_once()
         self.assertEqual(task.arrived.call_args_list, [call(i, p) for i, p in enumerate(edited.points)])
@@ -874,6 +862,7 @@ class PatrolTest(unittest.TestCase):
         app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
         task = self.interrupted_task(self.plan)
         task.enabled = False
+        task.running = False
         tab = PatrolTab(self.store)
         self.addCleanup(tab.close)
         tab.executor = Mock(current_task=None, current_job=None, exclusive_owner=None, onetime_tasks=[])
@@ -887,9 +876,28 @@ class PatrolTest(unittest.TestCase):
             self.assertIsNotNone(task.interrupted)
             tab.restart.click()
             self.assertIsNone(task.interrupted)
-            self.assertEqual(start.call_args_list, [call(task, tab, self.plan.directory.name)] * 2)
+            self.assertEqual(start.call_args_list, [call(task, tab, self.plan.directory.name, kind="patrol")] * 2)
             self.assertEqual(tab.run_button.text(), "运行巡游")
             self.assertFalse(tab.restart.isVisible())
+
+    def test_editor_waits_for_the_patrol_report_before_allowing_a_new_run(self):
+        app = QApplication.instance() or QApplication(["test", "-platform", "offscreen"])
+        task = SimpleNamespace(enabled=False, running=True, single_kind="patrol", progress=None, interrupted=None)
+        tab = PatrolTab(self.store)
+        self.addCleanup(tab.close)
+        tab.executor = Mock(current_task=None, current_job=None, exclusive_owner=None, onetime_tasks=[task])
+        tab.executor.get_task_by_class.return_value = task
+        tab.show()
+        app.processEvents()
+        with patch("src.gui.patrol_tab.start_single_route") as start, patch("src.gui.patrol_tab.stop_task"):
+            self.assertFalse(tab.remove.isEnabled())
+            tab.run_button.click()
+            start.assert_not_called()
+            task.running = False
+            task.single_kind = ""
+            tab._sync()
+            tab.run_button.click()
+            start.assert_called_once_with(task, tab, self.plan.directory.name, kind="patrol")
 
     def test_subroutes_merge_import_cross_map_execution_and_reports(self):
         first = self.store.update(self.plan, start_height=8, options={"switch_interval": 2})

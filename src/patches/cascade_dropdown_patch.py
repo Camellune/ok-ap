@@ -1,4 +1,4 @@
-"""Extend the native config editor factory for grouped choices, route queues and collapsible text."""
+"""Extend the native config editor factory for grouped choices and collapsible text."""
 
 from collections.abc import Callable
 from functools import wraps
@@ -11,7 +11,6 @@ from ok.ui.qt.tasks.config_editors import ConfigEditor
 from PySide6.QtWidgets import QMenu
 
 from src.gui.collapsible_text_editor import CollapsibleTextEditor
-from src.gui.route_queue_editor import RouteQueueEditor
 
 _PATCH_INSTALLED = False
 
@@ -60,15 +59,6 @@ def install_cascade_dropdown_patch():
     @wraps(original)
     def config_editor(config_type, config_desc, config, key, value, task):
         spec = (config_type or {}).get(key)
-        if isinstance(spec, dict) and spec.get("type") in ("route_queue", "patrol_queue"):
-            return RouteQueueEditor(
-                config_desc,
-                config,
-                key,
-                spec["options_provider"],
-                spec.get("repeat_key"),
-                patrol=spec["type"] == "patrol_queue",
-            )
         if isinstance(spec, dict) and spec.get("type") == "drop_down" and spec.get("option_groups"):
             return GroupedDropDownEditor(config_desc, config, key, spec["option_groups"], spec.get("option_labels"))
         if isinstance(spec, dict) and spec.get("type") == "text_edit" and spec.get("collapsible"):

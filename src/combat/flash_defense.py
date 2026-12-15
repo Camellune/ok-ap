@@ -293,6 +293,8 @@ class StandaloneFlashDefense(_BaseFlashDefense):
         settings = self.settings
         if not settings.enabled or (not settings.dodge_enabled and not settings.parry_enabled):
             return False
+        if getattr(getattr(self.task.executor, "current_task", None), "owns_game", False) is True:
+            return False
         if is_combat_flash_defense_active():
             return False
         return self._is_executor_ready()

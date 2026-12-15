@@ -82,10 +82,16 @@ class OrderBoard:
             raise HomeReadError(f"Unknown tier {card.tier} order at {card.x}, {card.y}: {text!r}")
 
     def scan(
-        self, *, ordinary=False, deliver_limit: int | None = None, on_submit: Callable[[int], None] | None = None
+        self,
+        *,
+        ordinary=False,
+        planned: list[Order] | None = None,
+        on_delivery: Callable[[Order], None] | None = None,
+        on_submit: Callable[[int], None] | None = None,
     ) -> BoardScan:
-        """Directly submit enabled cards. After production only button states are needed."""
-        if deliver_limit is not None and deliver_limit <= 0:
+        """On a return visit, only submit freshly identified cards still in the plan."""
+        pending = list(planned) if planned is not None else None
+        if pending == []:
             return BoardScan([], 0)
         if not self.task.ui_ensure(page_home_order):
             raise HomeReadError("Could not open the order board")
@@ -97,28 +103,52 @@ class OrderBoard:
                 self.task.scroll_relative(0.665, 0.5, -15, after_sleep=0.22)
             image, cards = self._row(offset // 4, min(4, initial - offset), previous_y)
             previous_y = cards[0].y
-            if deliver_limit is None:
+            if pending is None:
                 orders.extend(self._orders(image, cards))
             for card in cards:
-                if not card.ready or (card.tier == 1 and not ordinary):
+                if not card.ready or (card.tier == 1 and (pending is not None or not ordinary)):
                     continue
                 # Another delivery in the row can spend the same stack.
                 current = self.task.next_frame()
                 if current is None or not self.task._ui_page_appear_in_frame(page_home_order, current):
                     raise HomeReadError("Left the order board before delivery")
-                visible = board_row(reference_frame(current))
-                if not any(
-                    c.x == card.x and abs(c.y - card.y) <= 3 and c.tier == card.tier and c.ready for c in visible
-                ):
-                    if card.tier > 1 and deliver_limit is None:
+                frame = reference_frame(current)
+                visible = board_row(frame)
+                ready = next(
+                    (
+                        c
+                        for c in visible
+                        if c.x == card.x and abs(c.y - card.y) <= 3 and c.tier == card.tier and c.ready
+                    ),
+                    None,
+                )
+                if ready is None:
+                    if card.tier > 1 and pending is None:
                         updated = [c for c in visible if c.x == card.x and c.tier == card.tier and not c.ready]
-                        orders.extend(self._orders(reference_frame(current), updated))
+                        orders.extend(self._orders(frame, updated))
                     continue
-                self.task.click(*card.button, after_sleep=0.8)
+                order = None
+                if pending is not None:
+                    (label,) = recognize(self.task, [ready.quantity(frame)])
+                    amount = ratio(label)
+                    if (
+                        not amount
+                        or (amount[0].isdecimal() and int(amount[0]) < amount[1])
+                        or not (item := ready.identify(frame, amount[1]))
+                    ):
+                        continue
+                    order = Order(item, amount[1])
+                    if order not in pending:
+                        continue
+                self.task.click(*ready.button, after_sleep=0.8)
                 remaining = self._wait_count(remaining - 1)
+                if pending is not None and order is not None:
+                    pending.remove(order)
+                    if on_delivery is not None:
+                        on_delivery(order)
                 if on_submit is not None:
                     on_submit(initial - remaining)
-                if deliver_limit is not None and initial - remaining >= deliver_limit:
+                if pending == []:
                     return BoardScan([], initial - remaining)
 
         return BoardScan(orders, initial - remaining)

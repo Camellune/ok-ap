@@ -2771,3 +2771,342 @@ msgstr "輝くキンサカボチャ"
 
 msgid "耀目的派派"
 msgstr "輝くペペ"
+
+msgid "UTC 偏移（分钟）"
+msgstr "UTC オフセット（分）"
+
+msgid "一次"
+msgstr "1 回"
+
+msgid "一次性任务"
+msgstr "単発タスク"
+
+msgid "一键收集家园并扫描背包，按补货规则下单。"
+msgstr "ホームで一括回収し、バッグを確認して補充ルールに従い発注します。"
+
+msgid "下次运行"
+msgstr "次回実行"
+
+msgid "串流恢复次数已耗尽。"
+msgstr "配信の復旧回数が上限に達しました。"
+
+msgid "仅在固定账号和设备上异常退出后自动续跑"
+msgstr "固定アカウントと端末で異常終了した場合のみ自動再開"
+
+msgid "仅运行所选路线一次。多路线和循环请在「超级队列」中设置。"
+msgstr "選択したルートを1回だけ実行します。複数ルートや繰り返しは「スーパーキュー」で設定します。"
+
+msgid "从开始起算"
+msgstr "開始時から"
+
+msgid "从结束起算"
+msgstr "終了時から"
+
+msgid "任务参数已变化，请重新配置。"
+msgstr "タスクの設定項目が変わりました。再設定してください。"
+
+msgid "任务执行失败"
+msgstr "タスク失敗"
+
+msgid "允许迟到（秒）"
+msgstr "遅延許容時間（秒）"
+
+msgid "冷却中"
+msgstr "クールダウン中"
+
+msgid "冷却起点"
+msgstr "起算点"
+
+msgid "冷却（秒）"
+msgstr "クールダウン（秒）"
+
+msgid "制作"
+msgstr "製作"
+
+msgid "参数覆盖（JSON）"
+msgstr "個別設定（JSON）"
+
+msgid "只写需要覆盖的参数。支持检查点的任务可在安全位置让位。"
+msgstr "変更する項目だけを入力してください。チェックポイント対応タスクは安全な場所で順番を譲れます。"
+
+msgid "只读导入，原配置不会更改。"
+msgstr "読み取り専用で取り込みます。元の設定は変更されません。"
+
+msgid "启动"
+msgstr "開始"
+
+msgid "固定间隔"
+msgstr "一定間隔"
+
+msgid "备注"
+msgstr "メモ"
+
+msgid "复制"
+msgstr "複製"
+
+msgid "定时队列"
+msgstr "定時キュー"
+
+msgid "导入旧方案"
+msgstr "旧プラン取込"
+
+msgid "已下单，待制作后再次交付。"
+msgstr "発注しました。製作後に再度納品してください。"
+
+msgid "已合并"
+msgstr "統合済み"
+
+msgid "已导入草稿。试跑只执行一轮，启动后持续循环。"
+msgstr "下書きを取り込みました。試運転は1周、開始後は繰り返し実行します。"
+
+msgid "已暂停"
+msgstr "一時停止中"
+
+msgid "已有待办"
+msgstr "依頼済み"
+
+msgid "已禁用"
+msgstr "無効"
+
+msgid "已让位"
+msgstr "割り込み待機中"
+
+msgid "已请求跳过，等待安全位置。"
+msgstr "スキップを要求しました。安全に中断できるまで待ちます。"
+
+msgid "已跳过"
+msgstr "スキップ済み"
+
+msgid "已过期"
+msgstr "期限切れ"
+
+msgid "开始日期"
+msgstr "開始日"
+
+msgid "当前成员"
+msgstr "実行中の項目"
+
+msgid "当前账号"
+msgstr "現在のアカウント"
+
+msgid "待核对"
+msgstr "要確認"
+
+msgid "循环"
+msgstr "ループ"
+
+msgid "循环队列"
+msgstr "ループキュー"
+
+msgid "恢复上次运行"
+msgstr "前回から再開"
+
+msgid "成员"
+msgstr "項目"
+
+msgid "成员长时间没有进展。"
+msgstr "この項目は長時間進んでいません。"
+
+msgid "执行策略"
+msgstr "実行条件"
+
+msgid "提交可交付的家园订单，缺少的物品加入家园终端。"
+msgstr "納品可能な注文を納品し、不足分をホーム端末に追加します。"
+
+msgid "新建"
+msgstr "新規"
+
+msgid "新方案"
+msgstr "新規プラン"
+
+msgid "无进展超时（秒，0 关闭）"
+msgstr "進行停止の制限（秒、0 で無効）"
+
+msgid "时刻"
+msgstr "時刻"
+
+msgid "时间"
+msgstr "日時"
+
+msgid "星期（周一为 1）"
+msgstr "曜日（月曜が 1）"
+
+msgid "暂停"
+msgstr "一時停止"
+
+msgid "暂无方案。"
+msgstr "保存されたプランはありません。"
+
+msgid "最近记录"
+msgstr "最近の履歴"
+
+msgid "正在复核"
+msgstr "再確認中"
+
+msgid "每周"
+msgstr "毎週"
+
+msgid "每日"
+msgstr "毎日"
+
+msgid "没有可用目标，请检查配置。"
+msgstr "利用可能な対象がありません。設定を確認してください。"
+
+msgid "添加成员"
+msgstr "項目を追加"
+
+msgid "目标"
+msgstr "対象"
+
+msgid "目标或参数已变化，请核对检查点。"
+msgstr "対象か設定が変わりました。チェックポイントを確認してください。"
+
+msgid "确认下单"
+msgstr "発注を確定"
+
+msgid "等待唤醒"
+msgstr "再開時刻待ち"
+
+msgid "等待超过此秒数就挂起"
+msgstr "この秒数を超える待機で中断"
+
+msgid "等待重试"
+msgstr "再試行待ち"
+
+msgid "类型"
+msgstr "種類"
+
+msgid "终端下单"
+msgstr "端末発注"
+
+msgid "结束该次执行"
+msgstr "今回の実行を終了"
+
+msgid "继续"
+msgstr "再開"
+
+msgid "编辑成员"
+msgstr "項目を編集"
+
+msgid "自动续跑需要填写固定账号标识。"
+msgstr "自動再開するには固定アカウントの識別子を入力してください。"
+
+msgid "解除隔离"
+msgstr "隔離を解除"
+
+msgid "触发方式"
+msgstr "実行条件"
+
+msgid "设备已变化，请先核对上次运行。"
+msgstr "端末が変わりました。前回の実行を確認してください。"
+
+msgid "试跑一轮"
+msgstr "1周試運転"
+
+msgid "详情"
+msgstr "詳細"
+
+msgid "请从超级队列或家园终端启动。"
+msgstr "スーパーキューまたはホーム端末から開始してください。"
+
+msgid "请先恢复或结束上次运行的待办。"
+msgstr "前回の未完了項目を再開または終了してください。"
+
+msgid "请先核对游戏结果。仅结束这次执行，后续循环仍会再次运行。"
+msgstr "ゲーム内の結果を確認してください。今回の実行のみ終了し、次の周回では再び実行されます。"
+
+msgid "请先添加并启用成员。"
+msgstr "項目を追加して有効にしてください。"
+
+msgid "请核对账号与家园终端的归属。"
+msgstr "アカウントとホーム端末の所有者を確認してください。"
+
+msgid "账号标识"
+msgstr "アカウント識別子"
+
+msgid "超级队列"
+msgstr "スーパーキュー"
+
+msgid "跟随系统时区"
+msgstr "システムの時間帯を使う"
+
+msgid "跳过当前"
+msgstr "現在の項目をスキップ"
+
+msgid "运行与恢复"
+msgstr "実行と復旧"
+
+msgid "运行中"
+msgstr "実行中"
+
+msgid "运行中编辑的方案下次生效。请确认设备与账号一致，切换账号后需要重新核对。"
+msgstr "変更は次回の開始時に反映されます。端末とアカウントを確認し、切り替え後は再確認してください。"
+
+msgid "运行快照与编辑方案不同"
+msgstr "実行記録と編集中のプランは異なります"
+
+msgid "运行记录已变化，请重新核对。"
+msgstr "実行記録が変わりました。再確認してください。"
+
+msgid "连续失败次数"
+msgstr "連続失敗回数"
+
+msgid "重试次数"
+msgstr "再試行回数"
+
+msgid "重试耗尽后暂停队列"
+msgstr "再試行の上限に達したらキューを一時停止"
+
+msgid "间隔（秒）"
+msgstr "間隔（秒）"
+
+msgid "队列设置"
+msgstr "キュー設定"
+
+msgid "队列运行中"
+msgstr "キュー実行中"
+
+msgid "随队制作"
+msgstr "キューと一緒に製作"
+
+msgid "隔离时长（秒）"
+msgstr "隔離期間（秒）"
+
+msgid "预计核对背包时间 {time}"
+msgstr "バッグ確認予定 {time}"
+
+msgid "已到期，等待安全位置。"
+msgstr "再開時刻です。安全に中断できるまで待ちます。"
+
+msgid "操作结果未确认，请先在「运行与恢复」中核对并结束该次执行。"
+msgstr "操作結果を確認できません。「実行と復旧」で結果を確認し、「今回の実行を終了」を選んでください。"
+
+msgid "已跳过无效的旧配置或空行：{items}"
+msgstr "無効な旧設定または空行をスキップしました：{items}"
+
+msgid "订单未全部确认交付，请核对看板和终端预留。"
+msgstr "一部の納品を確認できません。掲示板とホーム端末の確保分を確認してください。"
+
+msgid "同时重新绑定家园终端"
+msgstr "ホーム端末の連携先も変更する"
+
+msgid "重新绑定家园终端"
+msgstr "ホーム端末の連携先を変更"
+
+msgid "请确认已切换账号。终端绑定将从「{old}」改为「{new}」，保留补货规则，清除旧库存记录。请重新盘点。"
+msgstr "アカウントの切り替えを確認してください。端末の連携先を「{old}」から「{new}」に変更します。補充ルールを残し、古い在庫記録を消去します。在庫を再確認してください。"
+
+msgid "请先完成或取消家园待办再重新绑定。"
+msgstr "ホームの保留中の依頼を完了またはキャンセルしてから連携先を変更してください。"
+
+msgid "账号格式错误，已跳过: {line}"
+msgstr "形式が正しくないためアカウントをスキップしました：{line}"
+
+msgid "开始第 {idx}/{total} 个账号({suffix}){log_suffix}"
+msgstr "アカウント {idx}/{total}（{suffix}）を開始します{log_suffix}"
+
+msgid "第 {idx}/{total} 个账号为空，已跳过"
+msgstr "アカウント {idx}/{total} は空のためスキップしました"
+
+msgid "订单预留 {count}"
+msgstr "注文用に確保：{count}"

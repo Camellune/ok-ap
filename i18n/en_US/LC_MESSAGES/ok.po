@@ -2675,3 +2675,342 @@ msgstr "Radiant Golden Pumpkin"
 
 msgid "耀目的派派"
 msgstr "Radiant Paipai"
+
+msgid "UTC 偏移（分钟）"
+msgstr "UTC offset (min)"
+
+msgid "一次"
+msgstr "Once"
+
+msgid "一次性任务"
+msgstr "One-time task"
+
+msgid "一键收集家园并扫描背包，按补货规则下单。"
+msgstr "Collect home items, scan the backpack and place restock orders."
+
+msgid "下次运行"
+msgstr "Next run"
+
+msgid "串流恢复次数已耗尽。"
+msgstr "No stream recovery attempts left."
+
+msgid "仅在固定账号和设备上异常退出后自动续跑"
+msgstr "Auto-resume after a crash on this fixed account and device only"
+
+msgid "仅运行所选路线一次。多路线和循环请在「超级队列」中设置。"
+msgstr "Run the selected route once. Use Super Queue for multiple routes and loops."
+
+msgid "从开始起算"
+msgstr "From start"
+
+msgid "从结束起算"
+msgstr "From finish"
+
+msgid "任务参数已变化，请重新配置。"
+msgstr "Task parameters changed. Configure them again."
+
+msgid "任务执行失败"
+msgstr "Task failed"
+
+msgid "允许迟到（秒）"
+msgstr "Grace period (s)"
+
+msgid "冷却中"
+msgstr "Cooling down"
+
+msgid "冷却起点"
+msgstr "Cooldown starts"
+
+msgid "冷却（秒）"
+msgstr "Cooldown (s)"
+
+msgid "制作"
+msgstr "Craft"
+
+msgid "参数覆盖（JSON）"
+msgstr "Overrides (JSON)"
+
+msgid "只写需要覆盖的参数。支持检查点的任务可在安全位置让位。"
+msgstr "Enter only the settings to override. Tasks with checkpoints can yield at a safe point."
+
+msgid "只读导入，原配置不会更改。"
+msgstr "Read-only import. Your original settings are kept."
+
+msgid "启动"
+msgstr "Start"
+
+msgid "固定间隔"
+msgstr "Fixed interval"
+
+msgid "备注"
+msgstr "Note"
+
+msgid "复制"
+msgstr "Duplicate"
+
+msgid "定时队列"
+msgstr "Scheduled queue"
+
+msgid "导入旧方案"
+msgstr "Import old plan"
+
+msgid "已下单，待制作后再次交付。"
+msgstr "Order placed. Deliver again after crafting."
+
+msgid "已合并"
+msgstr "Merged"
+
+msgid "已导入草稿。试跑只执行一轮，启动后持续循环。"
+msgstr "Draft imported. A test runs once. Start repeats continuously."
+
+msgid "已暂停"
+msgstr "Paused"
+
+msgid "已有待办"
+msgstr "Already pending"
+
+msgid "已禁用"
+msgstr "Disabled"
+
+msgid "已让位"
+msgstr "Yielded"
+
+msgid "已请求跳过，等待安全位置。"
+msgstr "Skip requested. Waiting for a safe point."
+
+msgid "已跳过"
+msgstr "Skipped"
+
+msgid "已过期"
+msgstr "Expired"
+
+msgid "开始日期"
+msgstr "Start date"
+
+msgid "当前成员"
+msgstr "Current member"
+
+msgid "当前账号"
+msgstr "Current account"
+
+msgid "待核对"
+msgstr "Needs review"
+
+msgid "循环"
+msgstr "Loop"
+
+msgid "循环队列"
+msgstr "Loop queue"
+
+msgid "恢复上次运行"
+msgstr "Resume last run"
+
+msgid "成员"
+msgstr "Member"
+
+msgid "成员长时间没有进展。"
+msgstr "This member has stopped making progress."
+
+msgid "执行策略"
+msgstr "Execution rules"
+
+msgid "提交可交付的家园订单，缺少的物品加入家园终端。"
+msgstr "Deliver ready home orders and send missing items to the home terminal."
+
+msgid "新建"
+msgstr "New"
+
+msgid "新方案"
+msgstr "New plan"
+
+msgid "无进展超时（秒，0 关闭）"
+msgstr "No progress timeout (s, 0 disables)"
+
+msgid "时刻"
+msgstr "Time of day"
+
+msgid "时间"
+msgstr "Time"
+
+msgid "星期（周一为 1）"
+msgstr "Weekday (Mon = 1)"
+
+msgid "暂停"
+msgstr "Pause"
+
+msgid "暂无方案。"
+msgstr "No saved plans."
+
+msgid "最近记录"
+msgstr "Recent events"
+
+msgid "正在复核"
+msgstr "Verifying"
+
+msgid "每周"
+msgstr "Weekly"
+
+msgid "每日"
+msgstr "Daily"
+
+msgid "没有可用目标，请检查配置。"
+msgstr "No targets available. Check the settings."
+
+msgid "添加成员"
+msgstr "Add member"
+
+msgid "目标"
+msgstr "Target"
+
+msgid "目标或参数已变化，请核对检查点。"
+msgstr "Target or settings changed. Review the checkpoint."
+
+msgid "确认下单"
+msgstr "Place order"
+
+msgid "等待唤醒"
+msgstr "Waiting to wake"
+
+msgid "等待超过此秒数就挂起"
+msgstr "Suspend if waiting longer than (s)"
+
+msgid "等待重试"
+msgstr "Retry pending"
+
+msgid "类型"
+msgstr "Type"
+
+msgid "终端下单"
+msgstr "Terminal order"
+
+msgid "结束该次执行"
+msgstr "End this run"
+
+msgid "继续"
+msgstr "Resume"
+
+msgid "编辑成员"
+msgstr "Edit member"
+
+msgid "自动续跑需要填写固定账号标识。"
+msgstr "Enter a fixed account ID to enable auto-resume."
+
+msgid "解除隔离"
+msgstr "Clear isolation"
+
+msgid "触发方式"
+msgstr "Trigger"
+
+msgid "设备已变化，请先核对上次运行。"
+msgstr "Device changed. Review the previous run first."
+
+msgid "试跑一轮"
+msgstr "Test one loop"
+
+msgid "详情"
+msgstr "Details"
+
+msgid "请从超级队列或家园终端启动。"
+msgstr "Start from Super Queue or the home terminal."
+
+msgid "请先恢复或结束上次运行的待办。"
+msgstr "Resume or close pending work from the last run first."
+
+msgid "请先核对游戏结果。仅结束这次执行，后续循环仍会再次运行。"
+msgstr "Check the in-game result first. This ends only this run. The member can run again in future loops."
+
+msgid "请先添加并启用成员。"
+msgstr "Add and enable a member first."
+
+msgid "请核对账号与家园终端的归属。"
+msgstr "Check which account owns the home terminal."
+
+msgid "账号标识"
+msgstr "Account ID"
+
+msgid "超级队列"
+msgstr "Super Queue"
+
+msgid "跟随系统时区"
+msgstr "Use system time zone"
+
+msgid "跳过当前"
+msgstr "Skip current"
+
+msgid "运行与恢复"
+msgstr "Run & recovery"
+
+msgid "运行中"
+msgstr "Running"
+
+msgid "运行中编辑的方案下次生效。请确认设备与账号一致，切换账号后需要重新核对。"
+msgstr "Edits take effect on the next start. Check the device and account. Verify again after switching accounts."
+
+msgid "运行快照与编辑方案不同"
+msgstr "Running plan differs from the draft"
+
+msgid "运行记录已变化，请重新核对。"
+msgstr "Run history changed. Review it again."
+
+msgid "连续失败次数"
+msgstr "Consecutive failures"
+
+msgid "重试次数"
+msgstr "Retry limit"
+
+msgid "重试耗尽后暂停队列"
+msgstr "Pause the queue when retries run out"
+
+msgid "间隔（秒）"
+msgstr "Interval (s)"
+
+msgid "队列设置"
+msgstr "Queue settings"
+
+msgid "队列运行中"
+msgstr "Queue active"
+
+msgid "随队制作"
+msgstr "Craft with queue"
+
+msgid "隔离时长（秒）"
+msgstr "Isolation period (s)"
+
+msgid "预计核对背包时间 {time}"
+msgstr "Expected backpack check at {time}"
+
+msgid "已到期，等待安全位置。"
+msgstr "Due. Waiting for a safe point."
+
+msgid "操作结果未确认，请先在「运行与恢复」中核对并结束该次执行。"
+msgstr "The last action is unconfirmed. Check the result in Run & recovery and select End this run."
+
+msgid "已跳过无效的旧配置或空行：{items}"
+msgstr "Skipped invalid legacy settings or empty rows: {items}"
+
+msgid "订单未全部确认交付，请核对看板和终端预留。"
+msgstr "Some deliveries are unconfirmed. Check the board and the items reserved in the Home Terminal."
+
+msgid "同时重新绑定家园终端"
+msgstr "Also link the Home Terminal to this account"
+
+msgid "重新绑定家园终端"
+msgstr "Change the Home Terminal account"
+
+msgid "请确认已切换账号。终端绑定将从「{old}」改为「{new}」，保留补货规则，清除旧库存记录。请重新盘点。"
+msgstr "Confirm that you switched accounts. The terminal will switch from “{old}” to “{new}”. Restock rules will be kept and old inventory records cleared. Scan your inventory again."
+
+msgid "请先完成或取消家园待办再重新绑定。"
+msgstr "Complete or cancel pending home requests before changing accounts."
+
+msgid "账号格式错误，已跳过: {line}"
+msgstr "Skipped an invalid account entry: {line}"
+
+msgid "开始第 {idx}/{total} 个账号({suffix}){log_suffix}"
+msgstr "Starting account {idx}/{total} ({suffix}){log_suffix}"
+
+msgid "第 {idx}/{total} 个账号为空，已跳过"
+msgstr "Skipped empty account {idx}/{total}"
+
+msgid "订单预留 {count}"
+msgstr "Reserved for orders: {count}"

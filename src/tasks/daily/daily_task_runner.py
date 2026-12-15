@@ -262,10 +262,24 @@ class DailyTaskRunner:
                     self._tr("开始第 {idx}/{total} 轮任务执行").format(idx=round_index, total=repeat_total)
                 )
 
-                for item in self.task_items:
+                ctx = vars(self.task).get("queue_context") if not self._is_multi_account() else None
+                if ctx and ctx.checkpoint.get("daily"):
+                    self.task_status = {k: list(v) for k, v in ctx.checkpoint["daily"].items()}
+                for index, item in enumerate(self.task_items):
+                    if ctx and index < ctx.checkpoint.get("next", 0):
+                        continue
+                    if ctx:
+                        ctx.before_action()
                     key, func = item[0], item[1]
                     predicate = item[2] if len(item) > 2 else None
                     self.execute_task(key, func, predicate)
+                    if ctx:
+                        if key not in self.task_status["skipped"]:
+                            self.task.ensure_main(**self.ensure_main_kwargs)
+                        if ctx.boundary(
+                            {"daily": self.task_status, "next": index + 1}, final=index + 1 == len(self.task_items)
+                        ):
+                            return
 
                 # 单轮时保持改造前的原文案，多轮才加轮次前缀
                 if self.task_status["failed"]:

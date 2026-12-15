@@ -1,6 +1,8 @@
 """Durable terminal ledger. Only a complete backpack scan can change stock or credit a request."""
 
 import json
+import math
+import os
 import time
 from collections import Counter
 from contextlib import contextmanager
@@ -8,8 +10,12 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import RLock
+from uuid import uuid4
+
+from PySide6.QtCore import QLockFile
 
 from src.core.user_data import HOME_TERMINAL_FILE
+from src.data.home_buildings import HomeBuilding
 from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES
 from src.home.planner import PARTICLES, Order, Plan, plan_items
 
@@ -32,9 +38,23 @@ class Request:
     done: int = 0
     kiln: bool = False
 
+    owner: str = ""
+
     @property
     def remaining(self):
         return self.quantity - self.done
+
+
+@dataclass(slots=True)
+class Slot:
+    building: str
+    index: int
+    item: int
+    quantity: int
+    started: float
+    baseline: float
+    observed: int = 0
+    id: str = field(default_factory=lambda: uuid4().hex)
 
 
 @dataclass(slots=True)
@@ -49,6 +69,39 @@ class TerminalState:
     uncertain: Counter[int] = field(default_factory=Counter)
     delivery: Counter[int] = field(default_factory=Counter)
 
+    slots: list[Slot] = field(default_factory=list)
+    next_check: float = 0
+    receipts: dict[str, str] = field(default_factory=dict)
+    issued: list[int] = field(default_factory=list)
+    account: str = ""
+    deliver_after: int = 0
+    delivery_orders: list[Order] = field(default_factory=list)
+
+    def rebind(self, account):
+        if account == self.account:
+            return
+        if self.pending or self.running or self.slots or self.uncertain or self.delivery or self.deliver_after:
+            raise ValueError("Unsettled home requests")
+        self.account = account
+        self.updated = 0
+        self.stale = True
+        self.stock.clear()
+        self.delta.clear()
+        self.requests.clear()
+        self.issued.clear()
+        self.receipts.clear()
+        self.next_check = 0
+
+    def queue_order(self, member, operation, item, quantity, *, kiln=False):
+        if self.receipts.get(member) == operation:
+            return True
+        if any(r.owner == member for r in self.pending):
+            return False
+        self.request(item, quantity, "queue", kiln=kiln)
+        self.requests[-1].owner = member
+        self.receipts[member] = operation
+        return True
+
     @property
     def pending(self):
         return [r for r in self.requests if r.remaining]
@@ -58,7 +111,7 @@ class TerminalState:
             raise ValueError("Invalid crafting request")
         self.requests.append(Request(item, quantity, source, kiln=kiln))
 
-    def snapshot(self, counts):
+    def snapshot(self, counts, *, verified_only=False):
         if any(k not in BACKPACK_ITEMS or type(v) is not int or v < 0 for k, v in counts.items()):
             raise ValueError("Invalid inventory")
         new = Counter(counts)
@@ -71,13 +124,24 @@ class TerminalState:
         self.updated = time.time()
         self.stale = False
         gains = +self.delta
+        if verified_only:
+            # Following a trip away from home, incidental gains cannot discharge a pending order.
+            gains = Counter({k: n for k, n in self.running.items() if gains[k] == n})
+        credits = gains.copy()
         # An unacknowledged click stays reserved until a real increase or explicit cancellation.
         for active in (self.running, self.uncertain):
             received = active & gains
             active -= received
             gains -= received
         # Attribute each unit to at most one request, in confirmation order.
-        gains = +self.delta
+        if not self.running:
+            self.slots.clear()
+            self.next_check = 0
+        elif self.slots:
+            # A new inventory baseline invalidates the old slot evidence.
+            self.slots.clear()
+            self.next_check = 0
+        gains = credits
         for request in self.requests:
             n = min(request.remaining, gains[request.item])
             request.done += n
@@ -94,14 +158,23 @@ class TerminalState:
                 self.request(item, rule.quantity, "rule", kiln=rule.kiln)
                 issued.add(item)
 
-    def order(self, targets, *, kiln):
+    def order(self, targets, *, kiln, followup=()):
         """Reserve the board's full demand but issue only the uncovered quantities."""
         self.delivery = Counter(targets)
+        self.delivery_orders = list(followup)
+        self.deliver_after = len(self.delivery_orders)
         requested = Counter()
         for req in self.pending:
             requested[req.item] += req.remaining
         for key, count in (self.delivery - self.stock - requested).items():
             self.request(key, count, "board", kiln=kiln)
+
+    def confirm_delivery(self, order):
+        """Only a counted submission can release one matching card's reservation."""
+        self.delivery_orders.remove(order)
+        self.deliver_after = 0
+        self.delivery -= Counter({order.item: order.quantity})
+        self.stale = True
 
     def schedule(self, particles=None):
         # Only a planning copy is debited. Keep the scanned amounts intact for the next delta.
@@ -139,6 +212,11 @@ class TerminalState:
         self.running.clear()
         self.uncertain.clear()
         self.delivery.clear()
+        self.delivery_orders.clear()
+        self.deliver_after = 0
+        self.issued.clear()
+        self.slots.clear()
+        self.next_check = 0
         self.stale = True
 
 
@@ -163,10 +241,17 @@ class TerminalStore:
                 data = json.loads(self.path.read_text(encoding="utf-8"))
             except FileNotFoundError:
                 return TerminalState()
-            if not isinstance(data, dict) or data.get("version") != 1:
+            if not isinstance(data, dict) or data.get("version") not in (1, 2):
                 raise ValueError("Invalid terminal file")
             state = TerminalState(
                 updated=data["updated"],
+                slots=[Slot(**row) for row in data.get("slots", [])],
+                next_check=data.get("next_check", 0),
+                receipts=data.get("receipts", {}),
+                issued=data.get("issued", []),
+                account=data.get("account", ""),
+                deliver_after=data.get("deliver_after", 0),
+                delivery_orders=[Order(**row) for row in data.get("delivery_orders", [])],
                 stale=data["stale"],
                 rules={int(key): Rule(**value) for key, value in data["rules"].items()},
                 requests=[Request(**r) for r in data["requests"]],
@@ -177,10 +262,52 @@ class TerminalStore:
                 time.localtime(state.updated)
             except (OSError, OverflowError, TypeError, ValueError) as error:
                 raise ValueError("Invalid terminal timestamp") from error
+            reserved = Counter()
+            for order in state.delivery_orders:
+                if type(order.item) is not int or order.item not in BACKPACK_ITEMS or not _valid_amount(order.quantity):
+                    raise ValueError("Invalid delivery order")
+                reserved[order.item] += order.quantity
             if (
                 type(state.updated) not in (float, int)
                 or state.updated < 0
                 or type(state.stale) is not bool
+                or type(state.deliver_after) is not int
+                or state.deliver_after < 0
+                or len(state.delivery_orders) > 15
+                or (state.delivery_orders and reserved != state.delivery)
+                or ("delivery_orders" in data and state.deliver_after not in (0, len(state.delivery_orders)))
+                or not isinstance(state.account, str)
+                or len({row.id for row in state.slots}) != len(state.slots)
+                or any(
+                    not isinstance(row.id, str) or not row.id or row.baseline != state.updated for row in state.slots
+                )
+                or not isinstance(state.receipts, dict)
+                or any(not isinstance(v, str) for v in state.receipts.values())
+                or not isinstance(state.issued, list)
+                or any(k not in ITEM_RECIPES for k in state.issued)
+                or type(state.next_check) not in (int, float)
+                or not math.isfinite(state.next_check)
+                or state.next_check < 0
+                or any(
+                    row.item not in ITEM_RECIPES
+                    or not _valid_amount(row.quantity)
+                    or type(row.observed) is not int
+                    or not 0 <= row.observed <= row.quantity
+                    or type(row.index) is not int
+                    or not 0 <= row.index < 4
+                    or HomeBuilding(row.building) not in ITEM_RECIPES[row.item].buildings
+                    or not all(
+                        type(v) in (float, int) and math.isfinite(v) and v >= 0 for v in (row.started, row.baseline)
+                    )
+                    for row in state.slots
+                )
+                or (
+                    state.slots
+                    and any(
+                        sum(s.quantity for s in state.slots if s.item == item) != state.running[item]
+                        for item in state.running.keys() | {s.item for s in state.slots}
+                    )
+                )
                 or any(
                     k not in ITEM_RECIPES
                     or not _valid_amount(v.threshold)
@@ -196,7 +323,8 @@ class TerminalStore:
                     or type(r.kiln) is not bool
                     or r.quantity <= 0
                     or not 0 <= r.done <= r.quantity
-                    or r.source not in ("board", "manual", "rule")
+                    or not isinstance(r.owner, str)
+                    or r.source not in ("board", "manual", "rule", "queue")
                     for r in state.requests
                 )
                 or any(k not in BACKPACK_ITEMS or type(v) is not int for k, v in state.delta.items())
@@ -209,16 +337,38 @@ class TerminalStore:
                 raise ValueError("Invalid terminal data")
             # Older files also stored completed requests. Drop them after validation.
             state.requests = state.pending
+            if not state.delivery_orders:
+                # Legacy v2 only recorded a count. Keep the reservation for a
+                # manual board scan, never spend it on unidentified cards.
+                state.deliver_after = 0
             return state
 
     @contextmanager
+    def _write_lock(self):
+        self.path.parent.mkdir(exist_ok=True, parents=True)
+        lock = QLockFile(str(self.path) + ".lock")
+        if not lock.tryLock(1000):
+            raise BlockingIOError(str(self.path))
+        try:
+            yield
+        finally:
+            lock.unlock()
+
+    @contextmanager
     def edit(self):
-        with self._lock:
+        with self._lock, self._write_lock():
             state = self.read()
             yield state
             self.path.parent.mkdir(exist_ok=True, parents=True)
             data = {
-                "version": 1,
+                "version": 2,
+                "account": state.account,
+                "receipts": state.receipts,
+                "issued": state.issued,
+                "slots": [asdict(row) for row in state.slots],
+                "next_check": state.next_check,
+                "deliver_after": state.deliver_after,
+                "delivery_orders": [asdict(order) for order in state.delivery_orders],
                 "updated": state.updated,
                 "stale": state.stale,
                 "rules": {k: asdict(v) for k, v in state.rules.items()},
@@ -233,7 +383,9 @@ class TerminalStore:
             try:
                 with NamedTemporaryFile(dir=self.path.parent, delete=False) as output:
                     temp = Path(output.name)
-                    output.write(json.dumps(data, separators=(",", ":")).encode())
+                    output.write(json.dumps(data, separators=(",", ":"), allow_nan=False).encode())
+                    output.flush()
+                    os.fsync(output.fileno())
                 temp.replace(self.path)
             finally:
                 if temp is not None:

@@ -112,6 +112,51 @@ class OrderPlanningTests(unittest.TestCase):
 
 
 class BoardAndInventoryTests(unittest.TestCase):
+    def test_backpack_retries_missed_click_only_on_a_fresh_menu_frame(self):
+        task = Mock()
+        menu = object()
+        inventory = fixture_frame("inventory.jpg", 167, 160)
+        task.loop.return_value = [menu, menu, None, menu, inventory]
+        task._ui_page_appear_in_frame.side_effect = lambda page, frame: frame is menu
+        task.active_time.side_effect = [0, 0.25, 0.5, 1.2, 1.45]
+        self.assertEqual(HomeInventory(task)._open(), 33)
+        self.assertEqual([c.args for c in task.click.call_args_list], [(0.598, 0.902)] * 2)
+
+    def test_backpack_does_not_click_through_an_unknown_page_or_report_zero_stock(self):
+        task = Mock()
+        task.loop.return_value = [object(), None, object(), object()]
+        task._ui_page_appear_in_frame.side_effect = [True, False, False]
+        task.active_time.return_value = 10
+        with (
+            patch("src.home.inventory.reference_frame"),
+            patch("src.home.inventory.active_tab", return_value=None),
+            self.assertRaises(HomeReadError),
+        ):
+            HomeInventory(task).scan([300000])
+        task.click.assert_called_once()
+        task.send_key.assert_not_called()
+
+    def test_backpack_repeated_animation_frame_is_not_a_settled_grid(self):
+        final = fixture_frame("inventory.jpg", 167, 160)
+        sliding = final.copy()
+        sliding[241:912] = final[235:906]
+        task = Mock()
+        task.loop.return_value = [sliding, sliding, final, final, final]
+        task.active_time.side_effect = [0, 0.04, 0.10, 0.20, 0.30]
+        image = HomeInventory(task)._wait(33)
+        self.assertEqual(cv2.norm(image, final), 0)
+        self.assertEqual(task.active_time.call_count, 5)
+        task.click.assert_not_called()
+
+    def test_backpack_retries_a_dropped_tab_click_from_the_previous_category(self):
+        frame = fixture_frame("inventory.jpg", 167, 160)
+        task = Mock()
+        task.loop.return_value = [frame] * 6
+        task.active_time.side_effect = [0, 0.3, 0.8, 1, 1.3, 1.5]
+        with patch("src.home.inventory.active_tab", side_effect=[31, 31, None, 31, 33, 33]):
+            HomeInventory(task)._wait(33, select=True)
+        self.assertEqual([c.args for c in task.click.call_args_list], [(879 / 1920, 190 / 1080)] * 2)
+
     def test_food_preview_grades_across_gold_and_blue_backgrounds(self):
         for grade in range(1, 6):
             frame = fixture_frame(f"food_grade_{grade}.png", 1492, 348)
@@ -239,10 +284,45 @@ class BoardAndInventoryTests(unittest.TestCase):
         task.next_frame.return_value = image
         board._row = Mock(return_value=(image, board_row(image)))
         board._wait_count = Mock(side_effect=[8, 7])
-        board._orders = Mock(side_effect=AssertionError("Do not OCR order requirements twice"))
-        scan = board.scan(deliver_limit=1)
+        confirmed = []
+        with patch("src.home.orders.board.recognize", return_value=["280/280"]):
+            scan = board.scan(planned=[Order(351000, 280)], on_delivery=confirmed.append)
         self.assertEqual(scan.submitted, 1)
+        self.assertEqual(confirmed, [Order(351000, 280)])
         task.scroll_relative.assert_not_called()
+
+    def test_delivery_does_not_spend_an_unrelated_or_unreadable_ready_card(self):
+        image = fixture_frame("second_row.jpg", 618, 79)
+        for order, text in (
+            (Order(351000, 281), "280/280"),
+            (Order(351000, 280), "?"),
+            (Order(351000, 280), "0/280"),
+            (Order(313002, 280), "280/280"),
+        ):
+            task = Mock()
+            task.next_frame.return_value = image
+            board = OrderBoard(task)
+            board._row = Mock(return_value=(image, board_row(image)))
+            board._wait_count = Mock(return_value=4)
+            confirmed = []
+            with patch("src.home.orders.board.recognize", return_value=[text]):
+                scan = board.scan(planned=[order], on_delivery=confirmed.append)
+            self.assertFalse(scan.submitted)
+            self.assertFalse(confirmed)
+            task.click.assert_not_called()
+
+    def test_delivery_requires_the_count_to_drop_before_acknowledgement(self):
+        task = Mock()
+        image = fixture_frame("second_row.jpg", 618, 79)
+        task.next_frame.return_value = image
+        board = OrderBoard(task)
+        board._row = Mock(return_value=(image, board_row(image)))
+        board._wait_count = Mock(side_effect=[4, HomeReadError("no receipt")])
+        confirmed = []
+        with patch("src.home.orders.board.recognize", return_value=["280/280"]), self.assertRaises(HomeReadError):
+            board.scan(planned=[Order(351000, 280)], on_delivery=confirmed.append)
+        task.click.assert_called_once()
+        self.assertFalse(confirmed)
 
     def test_a_stuck_wheel_cannot_duplicate_four_orders(self):
         task = Mock()

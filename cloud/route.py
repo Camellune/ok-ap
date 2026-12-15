@@ -8,7 +8,7 @@ from src.image.route_navigation import minimap_heading
 from src.route.navigation import DIRECTIONS, RoutePathBlocked, party_and_minimap_visible
 
 
-class RunRouteTask(CloudRouteRecovery):
+class SuperQueueTask(CloudRouteRecovery):
     def _map_hud(self, frame):
         return super()._map_hud(frame) or party_and_minimap_visible(frame)
 

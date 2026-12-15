@@ -162,8 +162,11 @@ class PatrolScheduler:
             self._publish("failed", str(exc))
             raise
         else:
-            self.segment = None
-            self._publish("completed")
+            if getattr(self, "_yielded", False):
+                self._publish("yielded")
+            else:
+                self.segment = None
+                self._publish("completed")
         finally:
             result = self.task.progress
             try:
@@ -189,6 +192,7 @@ class PatrolScheduler:
             self._resume_position = previous.position
 
     def run(self):
+        ctx = vars(self.task).get("queue_context") if type(self).run is PatrolScheduler.run else None
         offset = 0
         for sub_index, sub in enumerate(self.plan.subroutes):
             indices = range(offset, offset + len(sub.points))
@@ -205,6 +209,20 @@ class PatrolScheduler:
             for index in indices:
                 if index not in self.completed:
                     self.go_to_point(index)
+                    # Save each point for recovery, but never interrupt a subroute for another member.
+                    if ctx and ctx.boundary(
+                        {
+                            "completed": sorted(self.completed),
+                            "segment": index,
+                            "subroute": sub_index,
+                            "position": self.position,
+                            "in_flight": False,
+                        },
+                        final=len(self.completed) == len(self.plan.points),
+                        allow_preemption=index + 1 == indices.stop,
+                    ):
+                        self._yielded = True
+                        return
                 elif here is None:
                     # After a teleport, replay only the path and relative heights needed
                     # to reach the unfinished leg. Completed point actions must not repeat.
