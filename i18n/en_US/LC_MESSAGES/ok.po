@@ -585,8 +585,6 @@ msgstr "Route queue"
 msgid "循环运行"
 msgstr "Repeat queue"
 
-msgid "等待空位并继续排产，已排产数量跨轮累计。"
-msgstr "Wait for free slots and keep scheduling. Progress carries over between passes."
 
 msgid "全部路线完成后，从第一条重新开始。"
 msgstr "After the last route finishes, start again from the first."
@@ -1731,14 +1729,8 @@ msgstr "Automatically presses the parry key when a yellow flash cue is detected.
 msgid "官方云游戏"
 msgstr "Official Cloud Game"
 
-msgid "生产队列"
-msgstr "Production queue"
 
-msgid "家园生产队列"
-msgstr "Homestead production queue"
 
-msgid "按所选配方在家园建筑中安排生产。"
-msgstr "Schedule production in homestead buildings using the selected recipes."
 
 msgid "生产数量"
 msgstr "Quantity to produce"
@@ -1746,11 +1738,7 @@ msgstr "Quantity to produce"
 msgid "灵角摆饰"
 msgstr "Spirit Horn Ornament"
 
-msgid "请先选择家园配方并填写数量。"
-msgstr "Select a homestead recipe and enter a quantity first."
 
-msgid "生产队列含有无效的配方或数量。"
-msgstr "The production queue contains an invalid recipe or quantity."
 
 msgid "建筑忙碌"
 msgstr "Building busy"
@@ -1836,20 +1824,12 @@ msgstr "Workbench"
 msgid "工作室"
 msgstr "Workshop"
 
-msgid "选择配方"
-msgstr "Select recipe"
 
-msgid "不可用 · {recipe}"
-msgstr "Unavailable · {recipe}"
 
 msgid "待生产"
 msgstr "Awaiting production"
 
-msgid "请为队列第 {number} 项选择建筑。"
-msgstr "Select a building for queue item {number}."
 
-msgid "请为队列第 {number} 项选择配方。"
-msgstr "Select a recipe for queue item {number}."
 
 msgid "未找到建筑"
 msgstr "Building not found"
@@ -1860,20 +1840,10 @@ msgstr "Could not read the building queue"
 msgid "未找到配方"
 msgstr "Recipe not found"
 
-msgid "配方队列"
-msgstr "Recipe queue"
 
-msgid "读取后将替换当前生产队列。"
-msgstr "Loading this plan will replace the current production queue."
 
-msgid "尚未保存生产方案。"
-msgstr "No production plans have been saved."
 
-msgid "生产方案格式有误，请检查 {path}。"
-msgstr "The production plan format is invalid. Check {path}."
 
-msgid "无法访问生产方案。{error}"
-msgstr "Could not access the production plan. {error}"
 
 msgid "熔炉"
 msgstr "Furnace"
@@ -2156,3 +2126,552 @@ msgstr "Honey Pancakes"
 
 msgid "金麦奶早餐"
 msgstr "Golden Wheat and Milk Breakfast"
+
+msgid "家园终端"
+msgstr "Home Terminal"
+
+msgid "终端"
+msgstr "Terminal"
+
+msgid "制作详情"
+msgstr "Crafting details"
+
+msgid "请求管理"
+msgstr "Requests"
+
+msgid "新增请求"
+msgstr "New request"
+
+msgid "编辑请求"
+msgstr "Edit request"
+
+msgid "继续生产"
+msgstr "Resume crafting"
+
+msgid "取消待办"
+msgstr "Cancel pending"
+
+msgid "更新背包库存"
+msgstr "Update inventory"
+
+msgid "一键收集家园并扫描背包，按补货规则下单，继续制作未完成的请求。"
+msgstr "Collect home production and scan the backpack, then apply restock rules and resume unfinished crafting requests."
+
+msgid "停止"
+msgstr "Stop"
+
+msgid "物品"
+msgstr "Item"
+
+msgid "库存"
+msgstr "In stock"
+
+msgid "制作中"
+msgstr "Crafting"
+
+msgid "排队中"
+msgstr "Queued"
+
+msgid "来源"
+msgstr "Source"
+
+msgid "已入包 / 请求"
+msgstr "Received / requested"
+
+msgid "低于"
+msgstr "Below"
+
+msgid "下单数量"
+msgstr "Order quantity"
+
+msgid "没有匹配的物品"
+msgstr "No items match"
+
+msgid "请先更新背包库存。"
+msgstr "Update your inventory first."
+
+msgid "元素微粒"
+msgstr "Elemental particles"
+
+msgid "手动"
+msgstr "Manual"
+
+msgid "家园订单"
+msgstr "Home order"
+
+msgid "自动补货"
+msgstr "Auto-restock"
+
+msgid "启用"
+msgstr "Enabled"
+
+msgid "停用"
+msgstr "Disabled"
+
+msgid "库存低于"
+msgstr "When stock is below"
+
+msgid "上一步"
+msgstr "Back"
+
+msgid "使用库存"
+msgstr "From stock"
+
+msgid "需制作"
+msgstr "To craft"
+
+msgid "缺少"
+msgstr "Missing"
+
+msgid "清除所有未完成请求和待核对记录？游戏内已开工的批次会继续生产。"
+msgstr "Clear all pending requests and unverified batches? Batches already started in the game will keep running."
+
+msgid "全部物品"
+msgstr "All items"
+
+msgid "可制作"
+msgstr "Craftable"
+
+msgid "有库存"
+msgstr "In stock only"
+
+msgid "制作请求"
+msgstr "Crafting requests"
+
+msgid "搜索物品、全拼或首字母"
+msgstr "Search by name, pinyin or initials"
+
+msgid "搜索物品"
+msgstr "Search items"
+
+msgid "已备齐"
+msgstr "Ready"
+
+msgid "选择数量"
+msgstr "Choose quantity"
+
+msgid "制作数量"
+msgstr "Crafting quantity"
+
+msgid "开始生产"
+msgstr "Start crafting"
+
+msgid "确认"
+msgstr "Confirm"
+
+msgid "请先连接游戏窗口。"
+msgstr "Connect to the game window first."
+
+msgid "更新库存时，低于阈值就按设定数量下单。同一物品有待办时不重复下单。"
+msgstr "An inventory update orders the set quantity if stock is below the threshold. Items with a pending request are skipped."
+
+msgid "共 {count} 种物品"
+msgstr "{count} items"
+
+msgid "上次更新 {time}"
+msgstr "Last updated {time}"
+
+msgid "此物品没有家园制作配方。"
+msgstr "This item has no home crafting recipe."
+
+msgid "正在收集并扫描背包…"
+msgstr "Collecting items and scanning the backpack…"
+
+msgid "正在执行生产计划…"
+msgstr "Carrying out the crafting plan…"
+
+msgid "原料不足，已保留请求。"
+msgstr "Insufficient materials. The request is still queued."
+
+msgid "已停止。再次生产前请更新库存。"
+msgstr "Stopped. Update inventory before resuming."
+
+msgid "有批次尚未核实入包，请检查游戏后更新库存。"
+msgstr "Some batches are unverified. Check the game and update inventory."
+
+msgid "原料不足，无法开始生产。"
+msgstr "Not enough materials to start crafting."
+
+msgid "库存或请求已变化，请重新确认计划。"
+msgstr "Inventory or requests changed. Review the plan again."
+
+msgid "无法读取家园终端数据。{error}"
+msgstr "Could not read home terminal data. {error}"
+
+msgid "入包数量按相邻两次背包库存的净增量确认。"
+msgstr "Received amounts use the net increase between consecutive backpack scans."
+
+msgid "还没有制作请求。请在终端选择物品。"
+msgstr "No requests yet. Choose an item in the terminal."
+
+msgid "元素微粒将在开工前核对。"
+msgstr "Elemental particles will be checked before crafting."
+
+msgid "缺少 {count}"
+msgstr "Short {count}"
+
+msgid "开工前核对"
+msgstr "Check at start"
+
+msgid "没有可用的建筑、空位或原料，已保留请求。"
+msgstr "No available building, slot or material. The request is still queued."
+
+msgid "生产计划"
+msgstr "Crafting plan"
+
+msgid "软木"
+msgstr "Softwood"
+
+msgid "硬木"
+msgstr "Hardwood"
+
+msgid "尘石"
+msgstr "Dust Stone"
+
+msgid "坚岩"
+msgstr "Hard Rock"
+
+msgid "破损的兽皮"
+msgstr "Torn Hide"
+
+msgid "完整的兽皮"
+msgstr "Intact Hide"
+
+msgid "星质原液"
+msgstr "Stellar Essence"
+
+msgid "细密软绒"
+msgstr "Fine Fleece"
+
+msgid "斑斓飞羽"
+msgstr "Vivid Feather"
+
+msgid "幽光鳞片"
+msgstr "Glimmering Scale"
+
+msgid "移形软壳"
+msgstr "Shifting Shell"
+
+msgid "苔覆土壤"
+msgstr "Mossy Soil"
+
+msgid "磨损部件"
+msgstr "Worn Part"
+
+msgid "顺滑凝脂"
+msgstr "Smooth Grease"
+
+msgid "兽灵之角"
+msgstr "Spirit Horn"
+
+msgid "锋锐利喙"
+msgstr "Sharp Beak"
+
+msgid "鳞光薄膜"
+msgstr "Iridescent Film"
+
+msgid "遗落旧蜕"
+msgstr "Shed Skin"
+
+msgid "本质之砂"
+msgstr "Essence Sand"
+
+msgid "凝形晶核"
+msgstr "Crystal Core"
+
+msgid "密文轮盘"
+msgstr "Cipher Disc"
+
+msgid "元素凝质"
+msgstr "Elemental Condensate"
+
+msgid "空脉叶片"
+msgstr "Hollow Leaf"
+
+msgid "恒定核心"
+msgstr "Stable Core"
+
+msgid "风铜矿"
+msgstr "Wind Copper Ore"
+
+msgid "闪锡矿"
+msgstr "Bright Tin Ore"
+
+msgid "镜铁矿"
+msgstr "Mirror Iron Ore"
+
+msgid "苍火黄矿"
+msgstr "Azure Fire Ore"
+
+msgid "空铁矿"
+msgstr "Void Iron Ore"
+
+msgid "闪硝矿"
+msgstr "Gleaming Niter"
+
+msgid "焰光石原石"
+msgstr "Raw Flamestone"
+
+msgid "白银"
+msgstr "Silver"
+
+msgid "月麻"
+msgstr "Moon Hemp"
+
+msgid "云棉"
+msgstr "Cloud Cotton"
+
+msgid "红果"
+msgstr "Red Fruit"
+
+msgid "清月果"
+msgstr "Moon Fruit"
+
+msgid "苦阳果"
+msgstr "Bitter Sun Fruit"
+
+msgid "桃荔子"
+msgstr "Peach Lychee"
+
+msgid "汁石"
+msgstr "Sapstone"
+
+msgid "斑红菇"
+msgstr "Red Cap"
+
+msgid "鹰咬豆"
+msgstr "Hawk Bean"
+
+msgid "曼德龙草"
+msgstr "Mandragon"
+
+msgid "水霖花"
+msgstr "Rain Lily"
+
+msgid "余烬菇"
+msgstr "Ember Cap"
+
+msgid "空之莲"
+msgstr "Sky Lotus"
+
+msgid "霜狼茅"
+msgstr "Frostwolf Grass"
+
+msgid "震雷果"
+msgstr "Thunderfruit"
+
+msgid "喵须草"
+msgstr "Cat Whiskers"
+
+msgid "夜明菇"
+msgstr "Nightglow Cap"
+
+msgid "薰影草"
+msgstr "Shadow Herb"
+
+msgid "新鲜的兽肉"
+msgstr "Fresh Meat"
+
+msgid "新鲜的禽肉"
+msgstr "Fresh Poultry"
+
+msgid "新鲜的蛋"
+msgstr "Fresh Egg"
+
+msgid "醇厚的奶"
+msgstr "Rich Milk"
+
+msgid "因子果树种子"
+msgstr "Factor Fruit Tree Seed"
+
+msgid "星语果树种子"
+msgstr "Starwhisper Tree Seed"
+
+msgid "源脉果树种子"
+msgstr "Sourcevein Tree Seed"
+
+msgid "细碎的星结之辉"
+msgstr "Starbond Shard"
+
+msgid "金露花"
+msgstr "Golden Dewflower"
+
+msgid "岚灵花"
+msgstr "Gale Flower"
+
+msgid "飞燕花"
+msgstr "Swallow Flower"
+
+msgid "加杜莲"
+msgstr "Kadu Lotus"
+
+msgid "纤维"
+msgstr "Fiber"
+
+msgid "黄玉"
+msgstr "Topaz"
+
+msgid "蓝晶"
+msgstr "Blue Crystal"
+
+msgid "白糖"
+msgstr "Sugar"
+
+msgid "蜜汁"
+msgstr "Honey"
+
+msgid "金麦"
+msgstr "Golden Wheat"
+
+msgid "新月薯"
+msgstr "Crescent Potato"
+
+msgid "丰盈玉米"
+msgstr "Plump Corn"
+
+msgid "脆心红萝"
+msgstr "Crisp Radish"
+
+msgid "红茄"
+msgstr "Tomato"
+
+msgid "糖心包菜"
+msgstr "Sweet Cabbage"
+
+msgid "狼椒"
+msgstr "Wolf Pepper"
+
+msgid "水灵瓜"
+msgstr "Juicy Melon"
+
+msgid "金沙南瓜"
+msgstr "Golden Pumpkin"
+
+msgid "派派"
+msgstr "Paipai"
+
+msgid "雾荧蕈"
+msgstr "Mistglow Mushroom"
+
+msgid "赤化汁石"
+msgstr "Crimson Sapstone"
+
+msgid "晶幽莓"
+msgstr "Crystal Berry"
+
+msgid "皮质藏宝图"
+msgstr "Leather Treasure Map"
+
+msgid "水生仙人掌"
+msgstr "Aquatic Cactus"
+
+msgid "鱼尾拖鞋"
+msgstr "Fishtail Slippers"
+
+msgid "手工陶俑"
+msgstr "Clay Figurine"
+
+msgid "半个汁石壳"
+msgstr "Half a Sapstone Shell"
+
+msgid "普通的星结卡"
+msgstr "Common Starbond Card"
+
+msgid "奇特的星结卡"
+msgstr "Unusual Starbond Card"
+
+msgid "精美的星结卡"
+msgstr "Fine Starbond Card"
+
+msgid "追忆的丝绪"
+msgstr "Memory Thread"
+
+msgid "玻璃镜片"
+msgstr "Glass Lens"
+
+msgid "「孢子快跑解毒瓶」"
+msgstr "Spore Run Antidote"
+
+msgid "黏黏球弹"
+msgstr "Sticky Ball"
+
+msgid "夏露露村祭祀武器"
+msgstr "Shalulu Ritual Weapon"
+
+msgid "夏露露村仪式篝火"
+msgstr "Shalulu Ritual Bonfire"
+
+msgid "世界树圣楔"
+msgstr "World Tree Wedge"
+
+msgid "玛姆浆果"
+msgstr "Mam Berry"
+
+msgid "星引树木材"
+msgstr "Starguide Timber"
+
+msgid "焰羽树树叶"
+msgstr "Flamefeather Leaf"
+
+msgid "纯净水晶"
+msgstr "Pure Crystal"
+
+msgid "红茄烘蛋"
+msgstr "Tomato Omelet"
+
+msgid "强效的曼德龙草"
+msgstr "Potent Mandragon"
+
+msgid "强效的水霖花"
+msgstr "Potent Rain Lily"
+
+msgid "强效的余烬菇"
+msgstr "Potent Ember Cap"
+
+msgid "强效的空之莲"
+msgstr "Potent Sky Lotus"
+
+msgid "强效的霜狼茅"
+msgstr "Potent Frostwolf Grass"
+
+msgid "强效的震雷果"
+msgstr "Potent Thunderfruit"
+
+msgid "强效的喵须草"
+msgstr "Potent Cat Whiskers"
+
+msgid "强效的夜明菇"
+msgstr "Potent Nightglow Cap"
+
+msgid "强效的薰影草"
+msgstr "Potent Shadow Herb"
+
+msgid "耀目的金麦"
+msgstr "Radiant Golden Wheat"
+
+msgid "耀目的新月薯"
+msgstr "Radiant Crescent Potato"
+
+msgid "耀目的丰盈玉米"
+msgstr "Radiant Plump Corn"
+
+msgid "耀目的脆心红萝"
+msgstr "Radiant Crisp Radish"
+
+msgid "耀目的红茄"
+msgstr "Radiant Tomato"
+
+msgid "耀目的糖心包菜"
+msgstr "Radiant Sweet Cabbage"
+
+msgid "耀目的狼椒"
+msgstr "Radiant Wolf Pepper"
+
+msgid "耀目的水灵瓜"
+msgstr "Radiant Juicy Melon"
+
+msgid "耀目的金沙南瓜"
+msgstr "Radiant Golden Pumpkin"
+
+msgid "耀目的派派"
+msgstr "Radiant Paipai"

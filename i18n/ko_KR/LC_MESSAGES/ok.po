@@ -585,8 +585,6 @@ msgstr "경로 대기열"
 msgid "循环运行"
 msgstr "반복 실행"
 
-msgid "等待空位并继续排产，已排产数量跨轮累计。"
-msgstr "빈 슬롯이 생기면 생산 예약을 계속합니다. 예약한 수량은 반복 실행 중 누적됩니다."
 
 msgid "全部路线完成后，从第一条重新开始。"
 msgstr "모든 경로를 완료하면 첫 번째 경로부터 다시 시작합니다."
@@ -1731,14 +1729,8 @@ msgstr "노란 섬광 공격 신호가 감지되면 자동으로 패리 키를 �
 msgid "官方云游戏"
 msgstr "공식 클라우드 게임"
 
-msgid "生产队列"
-msgstr "생산 대기열"
 
-msgid "家园生产队列"
-msgstr "홈 생산 대기열"
 
-msgid "按所选配方在家园建筑中安排生产。"
-msgstr "선택한 레시피로 홈 시설에서 생산을 예약합니다."
 
 msgid "生产数量"
 msgstr "생산 수량"
@@ -1746,11 +1738,7 @@ msgstr "생산 수량"
 msgid "灵角摆饰"
 msgstr "영혼뿔 장식"
 
-msgid "请先选择家园配方并填写数量。"
-msgstr "먼저 홈 레시피를 선택하고 수량을 입력하세요."
 
-msgid "生产队列含有无效的配方或数量。"
-msgstr "생산 대기열에 잘못된 레시피 또는 수량이 있습니다."
 
 msgid "建筑忙碌"
 msgstr "시설 사용 중"
@@ -1836,20 +1824,12 @@ msgstr "작업대"
 msgid "工作室"
 msgstr "작업실"
 
-msgid "选择配方"
-msgstr "레시피 선택"
 
-msgid "不可用 · {recipe}"
-msgstr "사용 불가 · {recipe}"
 
 msgid "待生产"
 msgstr "제작 대기"
 
-msgid "请为队列第 {number} 项选择建筑。"
-msgstr "대기열 {number}번째 항목의 건물을 선택하세요."
 
-msgid "请为队列第 {number} 项选择配方。"
-msgstr "대기열 {number}번째 항목의 레시피를 선택하세요."
 
 msgid "未找到建筑"
 msgstr "건물을 찾을 수 없음"
@@ -1860,20 +1840,10 @@ msgstr "건물 대기열을 읽을 수 없음"
 msgid "未找到配方"
 msgstr "레시피를 찾을 수 없음"
 
-msgid "配方队列"
-msgstr "레시피 대기열"
 
-msgid "读取后将替换当前生产队列。"
-msgstr "불러오면 현재 제작 대기열을 바꿉니다."
 
-msgid "尚未保存生产方案。"
-msgstr "저장된 제작 계획이 없습니다."
 
-msgid "生产方案格式有误，请检查 {path}。"
-msgstr "제작 계획의 형식이 올바르지 않습니다. {path}을(를) 확인하세요."
 
-msgid "无法访问生产方案。{error}"
-msgstr "제작 계획에 접근할 수 없습니다. {error}"
 
 msgid "熔炉"
 msgstr "용광로"
@@ -2156,3 +2126,552 @@ msgstr "꿀 팬케이크"
 
 msgid "金麦奶早餐"
 msgstr "황금밀 우유 아침 식사"
+
+msgid "家园终端"
+msgstr "홈 터미널"
+
+msgid "终端"
+msgstr "터미널"
+
+msgid "制作详情"
+msgstr "제작 상세"
+
+msgid "请求管理"
+msgstr "요청 관리"
+
+msgid "新增请求"
+msgstr "요청 추가"
+
+msgid "编辑请求"
+msgstr "요청 편집"
+
+msgid "继续生产"
+msgstr "제작 재개"
+
+msgid "取消待办"
+msgstr "미완료 요청 취소"
+
+msgid "更新背包库存"
+msgstr "가방 재고 갱신"
+
+msgid "一键收集家园并扫描背包，按补货规则下单，继续制作未完成的请求。"
+msgstr "홈 생산물을 일괄 수령하고 가방을 스캔한 뒤 보충 규칙에 따라 주문하고 미완료 제작 요청을 이어서 처리합니다."
+
+msgid "停止"
+msgstr "중지"
+
+msgid "物品"
+msgstr "아이템"
+
+msgid "库存"
+msgstr "재고"
+
+msgid "制作中"
+msgstr "제작 중"
+
+msgid "排队中"
+msgstr "대기 중"
+
+msgid "来源"
+msgstr "출처"
+
+msgid "已入包 / 请求"
+msgstr "획득 / 요청"
+
+msgid "低于"
+msgstr "미만"
+
+msgid "下单数量"
+msgstr "주문 수량"
+
+msgid "没有匹配的物品"
+msgstr "일치하는 아이템이 없습니다"
+
+msgid "请先更新背包库存。"
+msgstr "먼저 가방 재고를 갱신하세요."
+
+msgid "元素微粒"
+msgstr "원소 입자"
+
+msgid "手动"
+msgstr "수동"
+
+msgid "家园订单"
+msgstr "홈 주문"
+
+msgid "自动补货"
+msgstr "자동 보충"
+
+msgid "启用"
+msgstr "사용"
+
+msgid "停用"
+msgstr "사용 안 함"
+
+msgid "库存低于"
+msgstr "재고 기준치 미만"
+
+msgid "上一步"
+msgstr "이전"
+
+msgid "使用库存"
+msgstr "재고 사용"
+
+msgid "需制作"
+msgstr "제작 필요"
+
+msgid "缺少"
+msgstr "부족"
+
+msgid "清除所有未完成请求和待核对记录？游戏内已开工的批次会继续生产。"
+msgstr "미완료 요청과 미확인 기록을 모두 지울까요? 게임에서 시작한 제작은 계속됩니다."
+
+msgid "全部物品"
+msgstr "모든 아이템"
+
+msgid "可制作"
+msgstr "제작 가능"
+
+msgid "有库存"
+msgstr "재고 있음"
+
+msgid "制作请求"
+msgstr "제작 요청"
+
+msgid "搜索物品、全拼或首字母"
+msgstr "이름, 병음 또는 첫 글자로 검색"
+
+msgid "搜索物品"
+msgstr "아이템 검색"
+
+msgid "已备齐"
+msgstr "준비 완료"
+
+msgid "选择数量"
+msgstr "수량 선택"
+
+msgid "制作数量"
+msgstr "제작 수량"
+
+msgid "开始生产"
+msgstr "제작 시작"
+
+msgid "确认"
+msgstr "확인"
+
+msgid "请先连接游戏窗口。"
+msgstr "먼저 게임 창에 연결하세요."
+
+msgid "更新库存时，低于阈值就按设定数量下单。同一物品有待办时不重复下单。"
+msgstr "재고 갱신 시 기준치 미만인 아이템을 설정 수량만큼 주문합니다. 미완료 요청이 있는 아이템은 제외합니다."
+
+msgid "共 {count} 种物品"
+msgstr "아이템 {count}종"
+
+msgid "上次更新 {time}"
+msgstr "최근 갱신 {time}"
+
+msgid "此物品没有家园制作配方。"
+msgstr "홈에서 제작할 수 없는 아이템입니다."
+
+msgid "正在收集并扫描背包…"
+msgstr "일괄 수집 후 가방을 확인하는 중…"
+
+msgid "正在执行生产计划…"
+msgstr "제작 계획 실행 중…"
+
+msgid "原料不足，已保留请求。"
+msgstr "재료가 부족해 요청을 대기 상태로 유지합니다."
+
+msgid "已停止。再次生产前请更新库存。"
+msgstr "중지했습니다. 재개하기 전에 재고를 갱신하세요."
+
+msgid "有批次尚未核实入包，请检查游戏后更新库存。"
+msgstr "일부 제작품의 획득이 확인되지 않았습니다. 게임을 확인한 뒤 재고를 갱신하세요."
+
+msgid "原料不足，无法开始生产。"
+msgstr "재료가 부족해 제작을 시작할 수 없습니다."
+
+msgid "库存或请求已变化，请重新确认计划。"
+msgstr "재고나 요청이 변경되었습니다. 계획을 다시 확인하세요."
+
+msgid "无法读取家园终端数据。{error}"
+msgstr "홈 터미널 데이터를 읽을 수 없습니다. {error}"
+
+msgid "入包数量按相邻两次背包库存的净增量确认。"
+msgstr "연속된 두 가방 확인 사이의 순증가량을 획득 수량으로 계산합니다."
+
+msgid "还没有制作请求。请在终端选择物品。"
+msgstr "제작 요청이 없습니다. 터미널에서 아이템을 선택하세요."
+
+msgid "元素微粒将在开工前核对。"
+msgstr "제작 전에 원소 입자 수량을 확인합니다."
+
+msgid "缺少 {count}"
+msgstr "{count}개 부족"
+
+msgid "开工前核对"
+msgstr "시작 전 확인"
+
+msgid "没有可用的建筑、空位或原料，已保留请求。"
+msgstr "건물, 빈 슬롯 또는 재료가 부족해 요청을 대기 상태로 유지합니다."
+
+msgid "生产计划"
+msgstr "제작 계획"
+
+msgid "软木"
+msgstr "연목"
+
+msgid "硬木"
+msgstr "경목"
+
+msgid "尘石"
+msgstr "먼지돌"
+
+msgid "坚岩"
+msgstr "단단한 암석"
+
+msgid "破损的兽皮"
+msgstr "손상된 가죽"
+
+msgid "完整的兽皮"
+msgstr "온전한 가죽"
+
+msgid "星质原液"
+msgstr "별의 원액"
+
+msgid "细密软绒"
+msgstr "고운 솜털"
+
+msgid "斑斓飞羽"
+msgstr "화려한 깃털"
+
+msgid "幽光鳞片"
+msgstr "은은한 비늘"
+
+msgid "移形软壳"
+msgstr "변형 연갑"
+
+msgid "苔覆土壤"
+msgstr "이끼 흙"
+
+msgid "磨损部件"
+msgstr "낡은 부품"
+
+msgid "顺滑凝脂"
+msgstr "매끄러운 기름"
+
+msgid "兽灵之角"
+msgstr "야수 정령의 뿔"
+
+msgid "锋锐利喙"
+msgstr "날카로운 부리"
+
+msgid "鳞光薄膜"
+msgstr "빛나는 얇은 막"
+
+msgid "遗落旧蜕"
+msgstr "낡은 허물"
+
+msgid "本质之砂"
+msgstr "본질의 모래"
+
+msgid "凝形晶核"
+msgstr "응결된 결정핵"
+
+msgid "密文轮盘"
+msgstr "암호 원판"
+
+msgid "元素凝质"
+msgstr "원소 응축물"
+
+msgid "空脉叶片"
+msgstr "공맥 잎사귀"
+
+msgid "恒定核心"
+msgstr "안정된 핵"
+
+msgid "风铜矿"
+msgstr "풍동 광석"
+
+msgid "闪锡矿"
+msgstr "섬석 광석"
+
+msgid "镜铁矿"
+msgstr "경철 광석"
+
+msgid "苍火黄矿"
+msgstr "창화 황광석"
+
+msgid "空铁矿"
+msgstr "공철 광석"
+
+msgid "闪硝矿"
+msgstr "빛나는 초석"
+
+msgid "焰光石原石"
+msgstr "염광석 원석"
+
+msgid "白银"
+msgstr "은"
+
+msgid "月麻"
+msgstr "달빛 삼"
+
+msgid "云棉"
+msgstr "구름솜"
+
+msgid "红果"
+msgstr "붉은 열매"
+
+msgid "清月果"
+msgstr "맑은 달 열매"
+
+msgid "苦阳果"
+msgstr "쓴 태양 열매"
+
+msgid "桃荔子"
+msgstr "복숭아 리치"
+
+msgid "汁石"
+msgstr "수액석"
+
+msgid "斑红菇"
+msgstr "붉은 반점 버섯"
+
+msgid "鹰咬豆"
+msgstr "매콩"
+
+msgid "曼德龙草"
+msgstr "만드라곤초"
+
+msgid "水霖花"
+msgstr "비꽃"
+
+msgid "余烬菇"
+msgstr "잿불버섯"
+
+msgid "空之莲"
+msgstr "하늘 연꽃"
+
+msgid "霜狼茅"
+msgstr "서리늑대풀"
+
+msgid "震雷果"
+msgstr "번개 열매"
+
+msgid "喵须草"
+msgstr "고양이수염풀"
+
+msgid "夜明菇"
+msgstr "야광버섯"
+
+msgid "薰影草"
+msgstr "그림자풀"
+
+msgid "新鲜的兽肉"
+msgstr "신선한 고기"
+
+msgid "新鲜的禽肉"
+msgstr "신선한 새고기"
+
+msgid "新鲜的蛋"
+msgstr "신선한 알"
+
+msgid "醇厚的奶"
+msgstr "진한 우유"
+
+msgid "因子果树种子"
+msgstr "인자 과일나무 씨앗"
+
+msgid "星语果树种子"
+msgstr "별의 속삭임 나무 씨앗"
+
+msgid "源脉果树种子"
+msgstr "원맥 과일나무 씨앗"
+
+msgid "细碎的星结之辉"
+msgstr "별의 인연 조각"
+
+msgid "金露花"
+msgstr "금이슬꽃"
+
+msgid "岚灵花"
+msgstr "바람꽃"
+
+msgid "飞燕花"
+msgstr "제비꽃"
+
+msgid "加杜莲"
+msgstr "카두 연꽃"
+
+msgid "纤维"
+msgstr "섬유"
+
+msgid "黄玉"
+msgstr "황옥"
+
+msgid "蓝晶"
+msgstr "청수정"
+
+msgid "白糖"
+msgstr "설탕"
+
+msgid "蜜汁"
+msgstr "꿀"
+
+msgid "金麦"
+msgstr "황금밀"
+
+msgid "新月薯"
+msgstr "초승달 감자"
+
+msgid "丰盈玉米"
+msgstr "풍성한 옥수수"
+
+msgid "脆心红萝"
+msgstr "아삭한 무"
+
+msgid "红茄"
+msgstr "토마토"
+
+msgid "糖心包菜"
+msgstr "달콤한 양배추"
+
+msgid "狼椒"
+msgstr "늑대고추"
+
+msgid "水灵瓜"
+msgstr "촉촉한 멜론"
+
+msgid "金沙南瓜"
+msgstr "황금 호박"
+
+msgid "派派"
+msgstr "파이파이"
+
+msgid "雾荧蕈"
+msgstr "안개빛 버섯"
+
+msgid "赤化汁石"
+msgstr "붉은 수액석"
+
+msgid "晶幽莓"
+msgstr "수정 베리"
+
+msgid "皮质藏宝图"
+msgstr "가죽 보물지도"
+
+msgid "水生仙人掌"
+msgstr "수생 선인장"
+
+msgid "鱼尾拖鞋"
+msgstr "물고기 꼬리 슬리퍼"
+
+msgid "手工陶俑"
+msgstr "수제 토우"
+
+msgid "半个汁石壳"
+msgstr "수액석 껍질 반쪽"
+
+msgid "普通的星结卡"
+msgstr "일반 별의 인연 카드"
+
+msgid "奇特的星结卡"
+msgstr "특이한 별의 인연 카드"
+
+msgid "精美的星结卡"
+msgstr "정교한 별의 인연 카드"
+
+msgid "追忆的丝绪"
+msgstr "추억의 실"
+
+msgid "玻璃镜片"
+msgstr "유리 렌즈"
+
+msgid "「孢子快跑解毒瓶」"
+msgstr "포자 해독제"
+
+msgid "黏黏球弹"
+msgstr "끈끈이 공"
+
+msgid "夏露露村祭祀武器"
+msgstr "샤루루 마을 제기"
+
+msgid "夏露露村仪式篝火"
+msgstr "샤루루 마을 의식용 모닥불"
+
+msgid "世界树圣楔"
+msgstr "세계수의 쐐기"
+
+msgid "玛姆浆果"
+msgstr "맘 베리"
+
+msgid "星引树木材"
+msgstr "별나무 목재"
+
+msgid "焰羽树树叶"
+msgstr "화염깃 나뭇잎"
+
+msgid "纯净水晶"
+msgstr "순수한 수정"
+
+msgid "红茄烘蛋"
+msgstr "토마토 오믈렛"
+
+msgid "强效的曼德龙草"
+msgstr "강력한 만드라곤초"
+
+msgid "强效的水霖花"
+msgstr "강력한 비꽃"
+
+msgid "强效的余烬菇"
+msgstr "강력한 잿불버섯"
+
+msgid "强效的空之莲"
+msgstr "강력한 하늘 연꽃"
+
+msgid "强效的霜狼茅"
+msgstr "강력한 서리늑대풀"
+
+msgid "强效的震雷果"
+msgstr "강력한 번개 열매"
+
+msgid "强效的喵须草"
+msgstr "강력한 고양이수염풀"
+
+msgid "强效的夜明菇"
+msgstr "강력한 야광버섯"
+
+msgid "强效的薰影草"
+msgstr "강력한 그림자풀"
+
+msgid "耀目的金麦"
+msgstr "빛나는 황금밀"
+
+msgid "耀目的新月薯"
+msgstr "빛나는 초승달 감자"
+
+msgid "耀目的丰盈玉米"
+msgstr "빛나는 풍성한 옥수수"
+
+msgid "耀目的脆心红萝"
+msgstr "빛나는 아삭한 무"
+
+msgid "耀目的红茄"
+msgstr "빛나는 토마토"
+
+msgid "耀目的糖心包菜"
+msgstr "빛나는 달콤한 양배추"
+
+msgid "耀目的狼椒"
+msgstr "빛나는 늑대고추"
+
+msgid "耀目的水灵瓜"
+msgstr "빛나는 촉촉한 멜론"
+
+msgid "耀目的金沙南瓜"
+msgstr "빛나는 황금 호박"
+
+msgid "耀目的派派"
+msgstr "빛나는 파이파이"

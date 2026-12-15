@@ -880,6 +880,7 @@ dependencies = [
     { name = "playwright" },
     { name = "pyautogui" },
     { name = "pynput" },
+    { name = "pypinyin" },
     { name = "typing-extensions" },
 ]
 
@@ -889,7 +890,6 @@ dev = [
     { name = "polib" },
     { name = "pre-commit" },
     { name = "pycryptodome" },
-    { name = "pypinyin" },
     { name = "pyyaml" },
     { name = "ruff" },
     { name = "ty" },
@@ -914,6 +914,7 @@ requires-dist = [
     { name = "playwright", specifier = "==1.57.0" },
     { name = "pyautogui", specifier = "==0.9.54" },
     { name = "pynput", specifier = "==1.8.2" },
+    { name = "pypinyin", specifier = ">=0.55,<1" },
     { name = "typing-extensions", specifier = ">=4.16,<5" },
 ]
 
@@ -923,7 +924,6 @@ dev = [
     { name = "polib" },
     { name = "pre-commit", specifier = ">=4,<5" },
     { name = "pycryptodome", specifier = ">=3.20,<4" },
-    { name = "pypinyin", specifier = ">=0.55,<1" },
     { name = "pyyaml", specifier = ">=6.0,<7" },
     { name = "ruff", specifier = "==0.16.7" },
     { name = "ty", specifier = ">=1.2.0" },

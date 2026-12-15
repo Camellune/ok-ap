@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import cv2
 
 from src.data.page import page_home_order
-from src.home.orders.planner import Order
+from src.home.planner import Order
 from src.home.reading import HomeReadError, clean, ratio, recognize
 from src.image.home_items import reference_frame
 from src.image.home_order_board import board_row
@@ -16,7 +16,6 @@ from src.image.home_order_board import board_row
 @dataclass(slots=True)
 class BoardScan:
     orders: list[Order]
-    known_stock: dict[int, int]
     submitted: int
 
 
@@ -67,7 +66,7 @@ class OrderBoard:
             self.task.sleep(0.04)
         raise HomeReadError(f"Could not verify order row {row + 1} ({size} cards)")
 
-    def _orders(self, frame, cards, known_stock):
+    def _orders(self, frame, cards):
         targets = [card for card in cards if card.tier > 1 and not card.ready]
         labels = recognize(self.task, [card.quantity(frame) for card in targets])
         for card, text in zip(targets, labels, strict=True):
@@ -78,10 +77,6 @@ class OrderBoard:
                 and int(amount[0]) < amount[1]
                 and (item := card.identify(frame, amount[1]))
             ):
-                # A shortage is uncapped. Advanced products have no other uses in the
-                # order graph, so their stock is already known without a second tab.
-                if card.tier == 3:
-                    known_stock[item] = int(amount[0])
                 yield Order(item, amount[1])
                 continue
             raise HomeReadError(f"Unknown tier {card.tier} order at {card.x}, {card.y}: {text!r}")
@@ -91,20 +86,19 @@ class OrderBoard:
     ) -> BoardScan:
         """Directly submit enabled cards. After production only button states are needed."""
         if deliver_limit is not None and deliver_limit <= 0:
-            return BoardScan([], {}, 0)
+            return BoardScan([], 0)
         if not self.task.ui_ensure(page_home_order):
             raise HomeReadError("Could not open the order board")
         initial = remaining = self._wait_count()
         orders = []
         previous_y = None
-        known_stock = {}
         for offset in range(0, initial, 4):
             if offset:
                 self.task.scroll_relative(0.665, 0.5, -15, after_sleep=0.22)
             image, cards = self._row(offset // 4, min(4, initial - offset), previous_y)
             previous_y = cards[0].y
             if deliver_limit is None:
-                orders.extend(self._orders(image, cards, known_stock))
+                orders.extend(self._orders(image, cards))
             for card in cards:
                 if not card.ready or (card.tier == 1 and not ordinary):
                     continue
@@ -118,14 +112,13 @@ class OrderBoard:
                 ):
                     if card.tier > 1 and deliver_limit is None:
                         updated = [c for c in visible if c.x == card.x and c.tier == card.tier and not c.ready]
-                        orders.extend(self._orders(reference_frame(current), updated, known_stock))
+                        orders.extend(self._orders(reference_frame(current), updated))
                     continue
                 self.task.click(*card.button, after_sleep=0.8)
                 remaining = self._wait_count(remaining - 1)
                 if on_submit is not None:
                     on_submit(initial - remaining)
                 if deliver_limit is not None and initial - remaining >= deliver_limit:
-                    return BoardScan([], {}, initial - remaining)
+                    return BoardScan([], initial - remaining)
 
-        # A delivery can spend material previously observed during this sweep.
-        return BoardScan(orders, known_stock if remaining == initial else {}, initial - remaining)
+        return BoardScan(orders, initial - remaining)

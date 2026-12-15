@@ -1,1 +1,1 @@
-"""Plan and fulfill home orders within one run."""
+"""Home order board recognition and delivery."""

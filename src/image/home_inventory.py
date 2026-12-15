@@ -109,7 +109,12 @@ def grid(frame, tab):
     cells = []
     for (x, y), row in zip(cards, scores, strict=True):
         best, other = np.argsort(row)[-2:][::-1]
-        if row[best] < 0.77:
+        # The card edge and the icon can be a couple of pixels out of sync
+        # during a tab change. Keep the same cutoff and still verify with
+        # the masked template below when only an offset matches.
+        if row[best] < 0.77 and not any(
+            vectors[best] @ _vector(frame[y - 1 + dy : y + 94 + dy, x - 47 : x + 48]) >= 0.77 for dy in (2, -2)
+        ):
             continue
         if row[best] < 0.92 or row[best] - row[other] < 0.025:
             area = frame[y - 5 : y + 98, x - 51 : x + 52]

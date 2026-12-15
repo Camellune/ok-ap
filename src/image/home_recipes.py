@@ -5,8 +5,8 @@ import numpy as np
 from ok.feature.Box import Box
 
 from src.data.home_buildings import ITEM_DIR, HomeBuilding
-from src.data.home_orders import BACKPACK_ITEMS, ORDER_RECIPES
-from src.data.home_recipes import RECIPES_BY_BUILDING, HomeRecipe
+from src.data.home_orders import BACKPACK_ITEMS, CRAFTS_BY_BUILDING, ITEM_RECIPES
+from src.data.home_recipes import HomeRecipe
 from src.image.home_items import color_error, crop, detail_area, item_score, item_template
 
 # All dimensions refer to a 1080p game frame, including the transparent margin of the texture.
@@ -35,8 +35,9 @@ def _card_scores(gray, icon, side, *, ignore_center):
 def _recipe_icon(recipe):
     if recipe.icon:
         return ITEM_DIR / recipe.icon
-    if HomeBuilding.ELEMENTAL_KILN in recipe.buildings and recipe in ORDER_RECIPES.values():
-        return BACKPACK_ITEMS[recipe.products[0].item.item_id].icon
+    key = recipe.products[0].item.item_id
+    if ITEM_RECIPES.get(key) == recipe:
+        return BACKPACK_ITEMS[key].icon
     return None
 
 
@@ -90,23 +91,22 @@ def _distinguish_ingredients(frame, expected: HomeRecipe, other: HomeRecipe):
 
 
 def matches_recipe_detail(frame, expected: HomeRecipe, building: HomeBuilding) -> bool:
-    if building is HomeBuilding.ELEMENTAL_KILN:
-        icon = _recipe_icon(expected)
-        return bool(icon and building in expected.buildings and item_score(detail_area(frame, _DETAIL), icon) >= 0.70)
-    choices = RECIPES_BY_BUILDING.get(building, {}).values()
-    if not expected.icon or expected not in choices:
+    choices = CRAFTS_BY_BUILDING.get(building, {}).values()
+    icon = _recipe_icon(expected)
+    if not icon or expected not in choices:
         return False
     detail = detail_area(frame, _DETAIL)
-    score = item_score(detail, ITEM_DIR / expected.icon)
+    score = item_score(detail, icon)
     if score < 0.70:
         return False
     for other in choices:
         if other.recipe_id == expected.recipe_id:
             continue
-        if other.icon == expected.icon:
+        other_icon = _recipe_icon(other)
+        if other_icon == icon:
             if not _distinguish_ingredients(frame, expected, other):
                 return False
-        elif other.icon and item_score(detail, ITEM_DIR / other.icon) >= score - 0.03:
+        elif other_icon and item_score(detail, other_icon) >= score - 0.03:
             return False
     return True
 
@@ -142,6 +142,26 @@ def material_slot_selected(frame, x: int) -> bool:
     hsv = cv2.cvtColor(strip, cv2.COLOR_BGR2HSV)
     gold = cv2.inRange(hsv, np.array([12, 32, 190]), np.array([35, 255, 255]))
     return bool((gold > 0).mean(axis=1).max() > 0.5)
+
+
+def product_grade(frame) -> int:
+    """Read the centered row of one to five stars below the selected product."""
+    strip = crop(frame, 1500 / 1920, 356 / 1080, 1635 / 1920, 394 / 1080)
+    # Gold artwork breaks up the blue outline, while blue artwork joins
+    # adjacent outlines. The bright cores stay separate on both backgrounds.
+    cores = cv2.inRange(cv2.resize(strip, (135, 38)), np.array([211, 211, 211]), np.array([255, 255, 255]))
+    _, _, shapes, _ = cv2.connectedComponentsWithStats(cores)
+    centers = sorted(
+        x + w / 2
+        for x, y, w, h, area in shapes[1:]
+        if 6 <= w <= 14 and 9 <= h <= 17 and 30 <= area <= 90 and 14 <= y + h / 2 <= 21
+    )
+    # Reject a clipped or incomplete row instead of accepting a lower grade.
+    grade = len(centers)
+    if not 1 <= grade <= 5:
+        return 0
+    first = 69 - (grade - 1) * 19.4 / 2
+    return grade if all(abs(x - (first + i * 19.4)) <= 3 for i, x in enumerate(centers)) else 0
 
 
 def has_red_ingredient_count(frame):

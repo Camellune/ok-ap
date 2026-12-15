@@ -7,20 +7,19 @@ import cv2
 
 from src.config import config
 from src.data.home_buildings import HOME_DIR, HomeBuilding
-from src.data.home_orders import BACKPACK_ITEMS, ORDER_DEMANDS, ORDER_RECIPES
+from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES, ORDER_DEMANDS
 from src.data.lang import get_lang_accessor
 from src.home.buildings import BuildingNavigator
 from src.home.inventory import COMPASS_NAMES, HomeInventory
 from src.home.orders.board import BoardScan, OrderBoard
-from src.home.orders.planner import PARTICLES, Batch, Order, inventory_items, plan_orders
-from src.home.orders.scheduler import OrderProduction
-from src.home.orders.workshop import OrderWorkshop, Running
+from src.home.planner import PARTICLES, Batch, Order, plan_orders
 from src.home.production import BatchUnconfirmed, ProductionPanel
 from src.home.reading import HomeReadError
+from src.home.workshop import Running, Workshop
 from src.image.home_inventory import TABS, active_tab, backpack_tab, grid
 from src.image.home_items import reference_frame
 from src.image.home_order_board import board_row
-from src.image.home_recipes import find_recipe_cards, matches_recipe_detail, material_choice_info
+from src.image.home_recipes import find_recipe_cards, matches_recipe_detail, material_choice_info, product_grade
 from src.tasks.onetime.home_order_task import HomeOrderTask
 from tests.test_home_fixtures import fixture_frame, screen_executor
 
@@ -38,15 +37,15 @@ class OrderPlanningTests(unittest.TestCase):
                 self.assertIn(item, BACKPACK_ITEMS)
                 if tier > 1:
                     self.assertIn(item, ORDER_DEMANDS[tier, count])
-                    self.assertIn(item, ORDER_RECIPES)
-        for item, recipe in ORDER_RECIPES.items():
+                    self.assertIn(item, ITEM_RECIPES)
+        for item, recipe in ITEM_RECIPES.items():
             self.assertIn(item, BACKPACK_ITEMS)
             self.assertTrue(recipe.buildings)
             self.assertGreater(recipe.seconds, 0)
-            self.assertEqual(len(recipe.products), 1)
+            self.assertIn(item, {p.item.item_id for p in recipe.products})
             for slot in recipe.ingredients:
                 if len(slot.options) > 1 and slot.options[0].item.item_type == 3:
-                    self.assertEqual(item, 350006)
+                    self.assertTrue(slot.affects_quality or slot.material_group in (5, 6, 18))
                 for opt in slot.options:
                     if opt.item.item_type == 3:
                         self.assertIn(opt.item.item_id, BACKPACK_ITEMS)
@@ -64,7 +63,7 @@ class OrderPlanningTests(unittest.TestCase):
         stock = {1200007: 2, 313002: 5, 302002: 501}
         accepted, jobs = plan_orders(orders, stock)
         self.assertEqual(accepted, orders)
-        self.assertEqual({j.item: j.quantity for j in jobs}, {313002: 167, 1200007: 33})
+        self.assertEqual({j.item: j.quantity for j in jobs.jobs}, {313002: 167, 1200007: 33})
         self.assertEqual(stock[313002], 5)
 
     def test_rollback_whole_orders_and_prefer_more_fulfillable_cards(self):
@@ -72,9 +71,9 @@ class OrderPlanningTests(unittest.TestCase):
         smaller = [Order(1200001, 20), Order(1200015, 9)]
         accepted, jobs = plan_orders([large, *smaller], {350000: 145, 313001: 145})
         self.assertEqual(accepted, smaller)
-        self.assertEqual(len(jobs), 2)
+        self.assertEqual(len(jobs.jobs), 2)
         self.assertEqual(plan_orders([large, *smaller], {350000: 145, 313001: 45})[0], smaller)
-        self.assertEqual(plan_orders([large], {1200015: 29}), ([large], []))
+        self.assertEqual(plan_orders([large], {1200015: 29})[1].jobs, [])
 
     def test_wood_selection_reserves_mandatory_costs_before_alternative_slots(self):
         orders = [Order(350006, 4), Order(350000, 1), Order(350001, 1)]
@@ -82,20 +81,19 @@ class OrderPlanningTests(unittest.TestCase):
             accepted, jobs = plan_orders(sequence, {300000: 4, 300001: 6})
             self.assertEqual(accepted, sequence)
             self.assertEqual(
-                [(j.inputs, j.quantity) for j in jobs if j.item == 350006], [(((300000, 1),), 1), (((300001, 1),), 3)]
+                [(j.inputs, j.quantity) for j in jobs.jobs if j.item == 350006],
+                [(((300000, 1),), 1), (((300001, 1),), 3)],
             )
         self.assertEqual(len(plan_orders(orders, {300000: 4, 300001: 5})[0]), 2)
 
     def test_kiln_requires_explicit_opt_in_and_all_resources(self):
         order = [Order(313002, 1)]
-        self.assertNotIn(302011, inventory_items(order))
-        self.assertIn(302011, inventory_items(order, kiln=True))
         self.assertFalse(plan_orders(order, {302001: 15, 302011: 3})[0])
         self.assertFalse(plan_orders(order, {302001: 15, 302011: 2}, kiln=True)[0])
         accepted, jobs = plan_orders(order, {302001: 15, 302011: 3}, kiln=True)
         self.assertEqual(accepted, order)
-        self.assertEqual(jobs[0], Batch(302002, 3, ((302001, 5), (302011, 1))))
-        self.assertEqual(jobs[0].seconds, ORDER_RECIPES[302002].seconds * 3)
+        self.assertEqual(jobs.jobs[0], Batch(302002, 3, ((302001, 5), (302011, 1))))
+        self.assertEqual(jobs.jobs[0].seconds, ITEM_RECIPES[302002].seconds * 3)
         self.assertFalse(plan_orders(order, {302001: 15, 302011: 3}, kiln=True, buildings={HomeBuilding.TANNERY})[0])
 
     def test_three_ore_steps_share_currencies_without_circular_conversions(self):
@@ -104,17 +102,34 @@ class OrderPlanningTests(unittest.TestCase):
         self.assertFalse(plan_orders(orders, stock)[0])
         accepted, jobs = plan_orders(orders, stock, kiln=True)
         self.assertEqual(accepted, orders)
-        self.assertEqual({j.item: j.quantity for j in jobs}, {303001: 27, 303004: 9, 303007: 3, 353005: 1})
+        self.assertEqual({j.item: j.quantity for j in jobs.jobs}, {303001: 27, 303004: 9, 303007: 3, 353005: 1})
         self.assertFalse(plan_orders(orders, {**stock, PARTICLES: 38}, kiln=True)[0])
-        self.assertNotIn(PARTICLES, inventory_items(orders, kiln=True))
 
     def test_material_and_production_counts_never_include_preexisting_queue(self):
         orders = [Order(351000, 70), Order(351000, 90)]
-        self.assertEqual(plan_orders(orders, {351000: 120, 301000: 120})[1], [Batch(351000, 40, ((301000, 3),))])
+        self.assertEqual(plan_orders(orders, {351000: 120, 301000: 120})[1].jobs, [Batch(351000, 40, ((301000, 3),))])
         self.assertEqual(plan_orders(orders, {301000: 210})[0], [orders[0]])
 
 
 class BoardAndInventoryTests(unittest.TestCase):
+    def test_food_preview_grades_across_gold_and_blue_backgrounds(self):
+        for grade in range(1, 6):
+            frame = fixture_frame(f"food_grade_{grade}.png", 1492, 348)
+            for height in (720, 900, 1080, 1440, 2160):
+                with self.subTest(grade=grade, height=height):
+                    scaled = cv2.resize(frame, (height * 16 // 9, height), interpolation=cv2.INTER_AREA)
+                    self.assertEqual(product_grade(scaled), grade)
+
+    def test_incomplete_star_row_is_not_a_lower_grade(self):
+        frame = fixture_frame("food_grade_3.png", 1492, 348)
+        for left in (1538, 1558):
+            with self.subTest(left=left):
+                partial = frame.copy()
+                partial[356:394, left : left + 19] = 0
+                self.assertEqual(product_grade(partial), 0)
+        plain = cv2.imread("ok_templates/home_recipes_cooking_shop_all_recipes_4_retake.png")
+        self.assertEqual(product_grade(plain), 0)
+
     def test_card_colors_without_language_or_title_matching(self):
         frame = fixture_frame("tier_badges.png", 747, 307)
         self.assertEqual([c.tier for c in board_row(frame)], [2, 1, 3, 2])
@@ -148,13 +163,23 @@ class BoardAndInventoryTests(unittest.TestCase):
                 self.assertIn(307005, ids)
                 self.assertIn(307014, ids)
 
+    def test_small_icon_offset_does_not_drop_materials(self):
+        # A two-pixel gap between the detected row and the artwork used to
+        # drop four real stacks while leaving their neighbours readable.
+        frame = fixture_frame("materials_end.jpg", 167, 160)
+        baseline, _ = grid(frame, 33)
+        self.assertEqual(len(baseline), 33)
+        with patch("src.image.home_inventory._rows", return_value=sorted({c.y - 2 for c in baseline})):
+            shifted, _ = grid(frame, 33)
+        self.assertEqual([c.items for c in shifted], [c.items for c in baseline])
+
     def test_kiln_recipe_card_and_detail_use_backpack_art_without_new_menu_entries(self):
         f = fixture_frame("kiln.jpg", 445, 166)
-        mirror = ORDER_RECIPES[303004]
+        mirror = ITEM_RECIPES[303004]
         kiln = HomeBuilding.ELEMENTAL_KILN
         self.assertTrue(find_recipe_cards(f, mirror, kiln))
         self.assertTrue(matches_recipe_detail(f, mirror, kiln))
-        self.assertFalse(matches_recipe_detail(f, ORDER_RECIPES[303007], kiln))
+        self.assertFalse(matches_recipe_detail(f, ITEM_RECIPES[303007], kiln))
 
     def test_wood_picker_uses_the_intended_item(self):
         frame = fixture_frame("wood.jpg", 300, 246)
@@ -164,7 +189,7 @@ class BoardAndInventoryTests(unittest.TestCase):
         worker._picker.return_value = frame
         for wood, x in [(300000, 879), (300001, 1027)]:
             batch = Batch(350006, 3, ((wood, 1),))
-            OrderWorkshop._choose_wood(worker, None, batch)
+            Workshop._choose_wood(worker, None, batch)
             worker._select.assert_called_with(x, batch.recipe)
 
     def test_two_card_ordinary_toggle_and_submission_count(self):
@@ -174,9 +199,9 @@ class BoardAndInventoryTests(unittest.TestCase):
         board = OrderBoard(task)
         board._row = Mock(return_value=(frame, board_row(frame)))
         board._wait_count = Mock(side_effect=[2, 2, 1, 0])
-        self.assertEqual(board.scan(), BoardScan([], {}, 0))
+        self.assertEqual(board.scan(), BoardScan([], 0))
         task.click.assert_not_called()
-        self.assertEqual(board.scan(ordinary=True), BoardScan([], {}, 2))
+        self.assertEqual(board.scan(ordinary=True), BoardScan([], 2))
         self.assertEqual(task.click.call_count, 2)
 
     def test_unconfirmed_submission_never_clicks_twice(self):
@@ -206,7 +231,6 @@ class BoardAndInventoryTests(unittest.TestCase):
         self.assertEqual(read.call_count, 2)
         task.scroll_relative.assert_called_once()
         self.assertEqual(scan.submitted, 1)
-        self.assertFalse(scan.known_stock)
 
     def test_delivery_pass_stops_when_the_planned_count_is_reached(self):
         task = Mock()
@@ -234,106 +258,43 @@ class BoardAndInventoryTests(unittest.TestCase):
             patch("src.home.orders.board.recognize", return_value=["0/36", "3/21", "4/28"]),
             self.assertRaises(HomeReadError),
         ):
-            list(board._orders(frame, board_row(frame), {}))
+            list(board._orders(frame, board_row(frame)))
 
 
 class ScheduleTests(unittest.TestCase):
-    def test_one_claim_one_snapshot_and_delivery_only_pass(self):
-        task = Mock(config={"提交普通订单": False})
-        board = Mock()
-        orders = [Order(351000, 70)]
-        board.scan.side_effect = [BoardScan(orders, {}, 0), BoardScan([], {}, 1)]
-        production = Mock()
-        production.prepare.return_value = (orders, [Batch(351000, 1, ((301000, 3),))])
-        with (
-            patch("src.tasks.onetime.home_order_task.claim_home") as harvest,
-            patch("src.tasks.onetime.home_order_task.OrderBoard", return_value=board),
-            patch("src.tasks.onetime.home_order_task.HomeInventory") as bag,
-            patch("src.tasks.onetime.home_order_task.OrderProduction", return_value=production),
-        ):
-            HomeOrderTask.run(task)
-        harvest.assert_called_once_with(task)
-        task.get_task_by_class.assert_not_called()
-        bag.return_value.scan.assert_called_once_with({351000, 301000})
-        self.assertEqual(board.scan.call_count, 2)
-        board.scan.assert_called_with(deliver_limit=1, on_submit=ANY)
-        production.run.assert_called_once()
-
-    def test_empty_board_never_opens_inventory_or_building_management(self):
-        task = Mock(config={"提交普通订单": True})
-        with (
-            patch("src.tasks.onetime.home_order_task.claim_home") as harvest,
-            patch("src.tasks.onetime.home_order_task.OrderBoard") as board,
-            patch("src.tasks.onetime.home_order_task.HomeInventory") as inventory,
-        ):
-            board.return_value.scan.return_value = BoardScan([], {}, 0)
-            HomeOrderTask.run(task)
-            board.return_value.scan.assert_called_once_with(ordinary=True, on_submit=ANY)
-            inventory.assert_not_called()
-        harvest.assert_called_once_with(task)
-        task.get_task_by_class.assert_not_called()
-
-    def test_disabled_kiln_never_looks_at_particles(self):
-        production = OrderProduction(Mock())
-        production._open = Mock()
-        production._index = Mock()
-        self.assertEqual(production.prepare([Order(353005, 1)], Counter({303004: 9, 350006: 1}), False), ([], []))
-        production._open.assert_not_called()
-        production._index.assert_not_called()
-
-    def test_preparation_checks_available_particles_and_drops_unfunded_order(self):
-        production = OrderProduction(Mock())
-        production._open = Mock()
-        production._open.return_value.particle_stock.return_value = 2
-        production._index = Mock()
-        production.finish = Mock()
-        production.locations.update({HomeBuilding.ELEMENTAL_KILN: [1], HomeBuilding.SMELTERY: [1]})
-        self.assertEqual(production.prepare([Order(353005, 1)], Counter({303004: 9, 350006: 1}), True), ([], []))
-        production._open.return_value.particle_stock.assert_called_once_with(ORDER_RECIPES[303007], 3)
-        production.finish.assert_called_once()
-
-    def test_index_once_and_claim_only_own_new_slots_even_with_capped_batches(self):
+    def test_stew_starts_only_after_two_matching_one_star_previews(self):
         task = Mock()
-        task.loop.return_value = range(20)
-        task.active_time.return_value = 1.0
-        production = OrderProduction(task)
-        production.locations.update({HomeBuilding.FURNACE: [1], HomeBuilding.WORKBENCH: [1]})
-        production._index = Mock()
-        production.finish = Mock()
-        worker = Mock()
-        production._open = Mock(return_value=worker)
-        worker.enqueue.side_effect = [
-            Running(Batch(351000, 3, ((301000, 3),)), 2, 0),
-            Running(Batch(351000, 2, ((301000, 3),)), 2, 1),
-            Running(Batch(1200002, 1, ((351000, 5),)), 0, 2),
-        ]
-        worker.collect.return_value = 0
-        stock = Counter({301000: 15})
-        _, jobs = production.prepare([Order(1200002, 1)], stock, False)
-        production.run(jobs, stock)
-        production._index.assert_called_once()
-        self.assertEqual([call.args[0].quantity for call in worker.enqueue.call_args_list], [5, 2, 1])
-        self.assertEqual([call.args[0].slot for call in worker.collect.call_args_list], [2, 2, 0])
-        production.finish.assert_called_once()
+        panel = ProductionPanel(BuildingNavigator(task), HomeBuilding.COOKING_SHOP)
+        one = fixture_frame("food_grade_1.png", 1492, 348)
+        three = fixture_frame("food_grade_3.png", 1492, 348)
+        panel.wait_queue = Mock(return_value=(one, 4))
+        panel.open_recipe = Mock(return_value=one)
+        panel.refresh_quality = Mock(return_value=one)
+        panel.on_recipe = Mock(return_value=True)
+        panel.count_idle_slots = Mock(return_value=4)
+        panel._quantity = Mock(return_value=1)
+        task.loop.side_effect = [[one, three, one], [one, one]]
+        job = Batch(9001401, 1, ((1400501, 2), (1400401, 4), (1400301, 2), (400601, 2)))
+        reserve = Mock()
+        worker = Workshop(panel)
+        with self.assertRaises(HomeReadError):
+            worker.enqueue(job, before_start=reserve)
+        reserve.assert_not_called()
+        task.click.assert_called_once_with(0.765, 0.762)
+        task.click.reset_mock()
+        running = worker.enqueue(job, before_start=reserve)
+        assert running is not None
+        self.assertEqual(running.batch, job)
+        reserve.assert_called_once_with(1)
+        self.assertEqual([c.args for c in task.click.call_args_list], [(0.765, 0.762), (0.820, 0.839)])
 
     def test_full_queue_is_skipped_without_opening_recipes(self):
         panel = Mock()
         panel.wait_queue.return_value = (None, 0)
-        self.assertIsNone(OrderWorkshop(panel).enqueue(Batch(351000, 70, ((301000, 3),))))
+        self.assertIsNone(Workshop(panel).enqueue(Batch(351000, 70, ((301000, 3),))))
         panel.open_recipe.assert_not_called()
         panel.start_batch.assert_not_called()
-        panel.claim_finished.assert_not_called()
-
-    def test_retry_collection_only_when_same_complete_slot_is_still_present(self):
-        panel = Mock()
-        panel.task.loop.return_value = [object(), object(), object()]
-        panel.count_idle_slots.side_effect = [3, 3, 4]
-        panel.slot_progress.return_value = ("1", 1)
-        panel.task.active_time.side_effect = [0, 0, 2, 2]
-        job = Running(Batch(350006, 1, ((300000, 1),)), 0, 0.0)
-        self.assertEqual(OrderWorkshop(panel).collect(job), 0)
-        self.assertEqual(panel.task.click.call_count, 2)
-        panel.wait_queue.assert_called_once()
+        panel.task.click.assert_not_called()
 
     def test_partial_batch_is_never_counted_as_full_output(self):
         panel = Mock()
@@ -341,7 +302,7 @@ class ScheduleTests(unittest.TestCase):
         panel.slot_progress.return_value = ("2", 8)
         panel.task.active_time.return_value = 3
         job = Running(Batch(350006, 8, ((300000, 1),)), 0, 0.0)
-        self.assertEqual(OrderWorkshop(panel).collect(job), 6)
+        self.assertEqual(Workshop(panel).remaining(job), 6)
         panel.task.click.assert_not_called()
 
     def test_order_start_is_never_retried_after_unconfirmed_click(self):
@@ -353,13 +314,9 @@ class ScheduleTests(unittest.TestCase):
         panel.open_recipe = Mock()
         panel._wait_quantity_preview = Mock(return_value=(object(), 3))
         panel.count_idle_slots = Mock(return_value=3)
-        production = OrderProduction(task)
-        production.locations[HomeBuilding.FURNACE] = [1]
-        production._open = Mock(return_value=OrderWorkshop(panel))
         with self.assertRaises(BatchUnconfirmed):
-            production.run([job], Counter({301000: 9}))
+            Workshop(panel).enqueue(job)
         self.assertEqual([c.args for c in task.click.call_args_list], [(0.765, 0.762), (0.820, 0.839)])
-        self.assertEqual(production._open.call_count, 1)
 
     def test_order_records_actual_batch_and_active_clock_after_slot_confirmation(self):
         task = Mock()
@@ -378,7 +335,7 @@ class ScheduleTests(unittest.TestCase):
         panel.count_idle_slots = Mock(side_effect=[3, 3, 3, 2, 2])
         panel.slot_quantity = Mock(return_value=3)
         job = Batch(351000, 5, ((301000, 3),))
-        result = OrderWorkshop(panel).enqueue(job)
+        result = Workshop(panel).enqueue(job)
         self.assertEqual(result, Running(Batch(351000, 3, job.inputs), 1, 81.5))
         panel.slot_quantity.assert_called_once_with(ANY, 1)
         self.assertEqual([c.args[0] for c in task.send_key.call_args_list], ["5", "enter"])
@@ -391,28 +348,8 @@ class ScheduleTests(unittest.TestCase):
         panel._wait_quantity_preview = Mock(return_value=(object(), 3))
         panel.count_idle_slots = Mock(return_value=2)
         with self.assertRaisesRegex(HomeReadError, "queue changed"):
-            OrderWorkshop(panel).enqueue(Batch(351000, 3, ((301000, 3),)))
+            Workshop(panel).enqueue(Batch(351000, 3, ((301000, 3),)))
         task.click.assert_called_once_with(0.765, 0.762)
-
-    def test_two_runs_discard_inventory_hints_and_building_state(self):
-        task = Mock(config={})
-        orders = [Order(351000, 3)]
-        with (
-            patch("src.tasks.onetime.home_order_task.claim_home") as claim,
-            patch("src.tasks.onetime.home_order_task.OrderBoard") as board,
-            patch("src.tasks.onetime.home_order_task.HomeInventory") as bag,
-            patch.object(OrderProduction, "prepare", autospec=True, return_value=([], [])) as prepare,
-        ):
-            board.return_value.scan.side_effect = [BoardScan(orders, {351000: 2}, 0), BoardScan(orders, {}, 0)]
-            bag.return_value.scan.side_effect = [Counter({301000: 3}), Counter({301000: 9})]
-            HomeOrderTask.run(task)
-            HomeOrderTask.run(task)
-        self.assertEqual(claim.call_count, 2)
-        self.assertEqual([c.args[0] for c in bag.return_value.scan.call_args_list], [{301000}, {301000, 351000}])
-        first, second = [c.args for c in prepare.call_args_list]
-        self.assertIsNot(first[0], second[0])
-        self.assertEqual(first[2], {301000: 3, 351000: 2})
-        self.assertEqual(second[2], {301000: 9})
 
     def test_no_double_count_on_overlapping_backpack_pages(self):
         f = fixture_frame("inventory.jpg", 167, 160)
@@ -444,11 +381,11 @@ class JapaneseOrderScreenTests(unittest.TestCase):
 
     def test_material_picker_confirms_only_the_highlighted_slot(self):
         picker = fixture_frame("ja_material_choice.jpg", 300, 246)
-        worker = OrderWorkshop(ProductionPanel(BuildingNavigator(self.task), HomeBuilding.FURNACE))
+        worker = Workshop(ProductionPanel(BuildingNavigator(self.task), HomeBuilding.FURNACE))
         self.task.click = Mock()
         self.task.sleep = Mock()
         worker.panel.on_recipe = Mock(return_value=True)
-        recipe = ORDER_RECIPES[350006]
+        recipe = ITEM_RECIPES[350006]
         for size in ((1920, 1080), (1280, 720)):
             with self.subTest(size=size):
                 frame = cv2.resize(picker, size)
@@ -465,12 +402,10 @@ class JapaneseOrderScreenTests(unittest.TestCase):
         frame = fixture_frame("mixed_board.jpg", 618, 79)
         board = OrderBoard(self.task)
         self.assertEqual(board._count(frame), 9)
-        stock = {}
         self.assertEqual(
-            list(board._orders(frame, board_row(frame), stock)),
+            list(board._orders(frame, board_row(frame))),
             [Order(1200007, 35), Order(1200016, 21), Order(1200025, 28)],
         )
-        self.assertEqual(stock, {1200007: 0, 1200016: 3, 1200025: 4})
 
     def test_real_inventory_quantity_ocr_and_default_switches(self):
         self.assertEqual(self.task.default_config, {"提交普通订单": False, "使用元素石炉转换": False})

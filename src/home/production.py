@@ -1,9 +1,8 @@
-"""Recipe and queue controls for one building, shared by manual queues and orders."""
+"""Recipe and queue controls for one building."""
 
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Literal
 
 import cv2
 from cv2.typing import MatLike
@@ -11,7 +10,8 @@ from ok import WaitFailedException
 
 from src.data.feature_list import FeatureList
 from src.data.home_buildings import HomeBuilding
-from src.data.home_recipes import RECIPES_BY_BUILDING, HomeRecipe
+from src.data.home_orders import CRAFTS_BY_BUILDING
+from src.data.home_recipes import HomeRecipe
 from src.data.page import PageNotFoundError
 from src.home.buildings import BuildingNavigator
 from src.home.reading import HomeReadError, clean, item_name, ratio
@@ -78,7 +78,7 @@ def count_idle_slots(task, frame: MatLike) -> int:
 
 class ProductionPanel:
     def __init__(self, nav: BuildingNavigator, building: HomeBuilding):
-        if building not in RECIPES_BY_BUILDING and building is not HomeBuilding.ELEMENTAL_KILN:
+        if building not in CRAFTS_BY_BUILDING:
             raise ValueError(f"Unsupported production building: {building}")
         self.nav = nav
         self.task = nav.task
@@ -112,16 +112,6 @@ class ProductionPanel:
         frame = self.wait_view(read, label)
         assert previous is not None
         return frame, previous
-
-    def claim_finished(self):
-        """Claim any available completed production when the caller permits it."""
-        return self.task.wait_click_feature(
-            FeatureList.home_hatch_collect,
-            box=self.task.box_of_screen(*QUEUE_CLAIM_BOX),
-            time_out=0.25,
-            raise_if_not_found=False,
-            after_sleep=0,
-        )
 
     def _words(self, frame, region):
         h, w = frame.shape[:2]
@@ -225,7 +215,7 @@ class ProductionPanel:
 
         # Workbench recipes target their own tab. Cooking can reuse the
         # current page before falling back to the all-recipes tab.
-        required_tab = RECIPE_TABS.get(recipe.tab_id)
+        required_tab = RECIPE_TABS.get(recipe.tab_id) if self.building.has_recipe_tabs else None
         if required_tab is None:
             selected = self._search_recipe_panel(frame, recipe, selection_checked=True)
             if selected is not None:
@@ -293,10 +283,6 @@ class ProductionPanel:
 
     has_red_ingredient_count = staticmethod(has_red_ingredient_count)
 
-    def high_quality_selected(self, frame) -> bool:
-        control = self._quality_control(frame)
-        return control is not None and control[0] == "high"
-
     def _wait_quantity_preview(self, verify, limit=None):
         previous = None
 
@@ -315,17 +301,9 @@ class ProductionPanel:
         assert previous is not None
         return frame, previous
 
-    def _preview_batch(self, requested, mode, verify):
+    def _preview_batch(self, requested, verify):
         if requested <= 0:
             raise ValueError("Batch size must be positive")
-        if mode == "maximum":
-            self.task.click(0.865, QUANTITY_ROW_Y, after_sleep=0.4)
-            frame, actual = self._wait_quantity_preview(verify)
-            if actual <= requested:
-                return frame, actual
-        elif mode != "direct":
-            raise ValueError(f"Unknown production quantity mode: {mode}")
-
         self.task.click(0.765, QUANTITY_ROW_Y)
         for digit in str(requested):
             self.task.send_key(digit)
@@ -337,16 +315,16 @@ class ProductionPanel:
         recipe: HomeRecipe,
         requested: int,
         *,
-        quantity_mode: Literal["maximum", "direct"],
         selection_ok: Callable[[MatLike], bool] | None = None,
         expected_free: int | None = None,
+        before_start: Callable[[int], None] | None = None,
     ) -> StartedBatch:
         """Confirm exactly one new slot. Only pre-click readings may be retried."""
 
         def verify(current):
             return self.on_recipe(current, recipe) and (selection_ok is None or selection_ok(current))
 
-        frame, actual = self._preview_batch(requested, quantity_mode, verify)
+        frame, actual = self._preview_batch(requested, verify)
         if actual == 0:
             raise InsufficientMaterials(f"Insufficient ingredients for {recipe.name}")
 
@@ -377,6 +355,8 @@ class ProductionPanel:
                 raise HomeReadError("Production queue changed before confirming the batch")
 
         slot = QUEUE_CAPACITY - free_before
+        if before_start:
+            before_start(actual)
         try:
             self.task.click(0.820, 0.839)
             self.wait_queue(

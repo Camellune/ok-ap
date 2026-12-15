@@ -55,6 +55,7 @@ pyjwt==2.15.1
 pymsgbox==2.0.1
 pynput==1.8.2
 pyperclip==1.11.0
+pypinyin==0.55.0
 pyrect==0.2.0
 pyscreeze==1.0.1
 python-multipart==0.0.34

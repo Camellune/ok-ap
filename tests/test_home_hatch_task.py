@@ -67,20 +67,18 @@ class HatchClaimTests(unittest.TestCase):
 
     def test_visits_station_once_across_book_animation_and_returns_to_main(self):
         home = cv2.resize(_read("ok_templates/screenshot_20261127_220754.png"), (1280, 720))
-        self.replay(home, self.grid, self.transition, self.queue, self.grid, self.grid)
+        self.replay(home, home, self.grid, self.grid, self.transition, self.queue, self.grid, self.grid)
         task = self.task
         self.collector.MAX_BUILDINGS = 1
         task.executor.exit_event.is_set.return_value = False
         task.executor.wait_until_settle_time = 0
         task.ui_ensure = Mock(return_value=True)
-        task.wait_click_feature = Mock()
         self.collector.process_building = Mock()
         self.collector.run()
-        task.wait_click_feature.assert_called_once_with(
-            FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=0
-        )
         self.collector.process_building.assert_called_once_with()
-        self.assertEqual(self.actions, [(2, "hatch_station"), (4, "esc"), (6, "esc")])
+        self.assertEqual(
+            self.actions, [(2, FeatureList.home_building_manage), (4, "hatch_station"), (6, "esc"), (8, "esc")]
+        )
         self.assertEqual(task.ui_ensure.call_args_list, [call(page_home), call(page_main)])
 
     def test_missing_grid_after_exit_does_not_repeat_escape_or_start_navigation(self):
@@ -235,7 +233,6 @@ class HatchClaimTests(unittest.TestCase):
 
     def test_exit_to_grid_discards_old_positions_and_rescans_only_once(self):
         self.task.ui_ensure = Mock(return_value=True)
-        self.task.wait_click_feature = Mock()
         self.collector.nav.open = Mock()
         self.collector.nav.cards = Mock(return_value={(0, 0): Box(30, 30, 50, 50)})
         self.replay(*([self.grid, self.queue, self.raid, self.grid] * 2))
@@ -243,7 +240,6 @@ class HatchClaimTests(unittest.TestCase):
             self.collector.run()
         self.assertEqual(self.collector.nav.cards.call_count, 2)
         self.task.ui_ensure.assert_not_called()
-        self.task.wait_click_feature.assert_not_called()
         self.assertEqual(self.actions, [(2, "home_hatch_collect"), (3, "esc"), (6, "home_hatch_collect"), (7, "esc")])
 
 

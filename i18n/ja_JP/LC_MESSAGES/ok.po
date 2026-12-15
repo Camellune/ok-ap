@@ -681,8 +681,6 @@ msgstr "ルートの実行順"
 msgid "循环运行"
 msgstr "繰り返し実行"
 
-msgid "等待空位并继续排产，已排产数量跨轮累计。"
-msgstr "空き枠を待って生産の予約を続けます。予約済みの数量は周回をまたいで累積されます。"
 
 msgid "全部路线完成后，从第一条重新开始。"
 msgstr "すべてのルートが完了したら、最初のルートから再開します。"
@@ -1827,14 +1825,8 @@ msgstr "黄の攻撃サインを検知すると自動でパリィキーを押し
 msgid "官方云游戏"
 msgstr "公式クラウドゲーム"
 
-msgid "生产队列"
-msgstr "生産キュー"
 
-msgid "家园生产队列"
-msgstr "農園の生産キュー"
 
-msgid "按所选配方在家园建筑中安排生产。"
-msgstr "選択したレシピで農園の施設に生産を予約します。"
 
 msgid "生产数量"
 msgstr "生産数"
@@ -1842,11 +1834,7 @@ msgstr "生産数"
 msgid "灵角摆饰"
 msgstr "霊角の置物"
 
-msgid "请先选择家园配方并填写数量。"
-msgstr "先に農園のレシピを選択して数量を入力してください。"
 
-msgid "生产队列含有无效的配方或数量。"
-msgstr "生産キューに無効なレシピまたは数量があります。"
 
 msgid "建筑忙碌"
 msgstr "施設は稼働中"
@@ -1932,20 +1920,12 @@ msgstr "作業台"
 msgid "工作室"
 msgstr "工作工房"
 
-msgid "选择配方"
-msgstr "レシピを選択"
 
-msgid "不可用 · {recipe}"
-msgstr "利用不可 · {recipe}"
 
 msgid "待生产"
 msgstr "製作待ち"
 
-msgid "请为队列第 {number} 项选择建筑。"
-msgstr "キューの {number} 番目の施設を選択してください。"
 
-msgid "请为队列第 {number} 项选择配方。"
-msgstr "キューの {number} 番目のレシピを選択してください。"
 
 msgid "未找到建筑"
 msgstr "施設が見つかりません"
@@ -1956,20 +1936,10 @@ msgstr "施設のキューを読み取れません"
 msgid "未找到配方"
 msgstr "レシピが見つかりません"
 
-msgid "配方队列"
-msgstr "レシピキュー"
 
-msgid "读取后将替换当前生产队列。"
-msgstr "読み込むと現在の製作キューが置き換わります。"
 
-msgid "尚未保存生产方案。"
-msgstr "保存された製作プランはありません。"
 
-msgid "生产方案格式有误，请检查 {path}。"
-msgstr "製作プランの形式が正しくありません。{path} を確認してください。"
 
-msgid "无法访问生产方案。{error}"
-msgstr "製作プランにアクセスできません。{error}"
 
 msgid "熔炉"
 msgstr "溶鉱炉"
@@ -2252,3 +2222,552 @@ msgstr "はちみつパンケーキ"
 
 msgid "金麦奶早餐"
 msgstr "金麦とミルクの朝食"
+
+msgid "家园终端"
+msgstr "ホーム端末"
+
+msgid "终端"
+msgstr "端末"
+
+msgid "制作详情"
+msgstr "製作状況"
+
+msgid "请求管理"
+msgstr "リクエスト管理"
+
+msgid "新增请求"
+msgstr "リクエストを追加"
+
+msgid "编辑请求"
+msgstr "リクエストを編集"
+
+msgid "继续生产"
+msgstr "製作を再開"
+
+msgid "取消待办"
+msgstr "未完了分を取り消す"
+
+msgid "更新背包库存"
+msgstr "バッグを更新"
+
+msgid "一键收集家园并扫描背包，按补货规则下单，继续制作未完成的请求。"
+msgstr "ホームで一括回収してバッグをスキャンし、補充ルールに従って発注して未完了の製作依頼を再開します。"
+
+msgid "停止"
+msgstr "停止"
+
+msgid "物品"
+msgstr "アイテム"
+
+msgid "库存"
+msgstr "在庫"
+
+msgid "制作中"
+msgstr "製作中"
+
+msgid "排队中"
+msgstr "待機中"
+
+msgid "来源"
+msgstr "依頼元"
+
+msgid "已入包 / 请求"
+msgstr "入手済み / 依頼数"
+
+msgid "低于"
+msgstr "未満"
+
+msgid "下单数量"
+msgstr "依頼数"
+
+msgid "没有匹配的物品"
+msgstr "該当するアイテムがありません"
+
+msgid "请先更新背包库存。"
+msgstr "先にバッグの在庫を更新してください。"
+
+msgid "元素微粒"
+msgstr "元素微粒子"
+
+msgid "手动"
+msgstr "手動"
+
+msgid "家园订单"
+msgstr "ホーム注文"
+
+msgid "自动补货"
+msgstr "自動補充"
+
+msgid "启用"
+msgstr "有効"
+
+msgid "停用"
+msgstr "無効"
+
+msgid "库存低于"
+msgstr "在庫がこの数未満"
+
+msgid "上一步"
+msgstr "戻る"
+
+msgid "使用库存"
+msgstr "在庫使用数"
+
+msgid "需制作"
+msgstr "製作数"
+
+msgid "缺少"
+msgstr "不足数"
+
+msgid "清除所有未完成请求和待核对记录？游戏内已开工的批次会继续生产。"
+msgstr "未完了の依頼と未確認の記録をすべて削除しますか？ゲーム内で開始した製作は続きます。"
+
+msgid "全部物品"
+msgstr "すべて"
+
+msgid "可制作"
+msgstr "製作可能"
+
+msgid "有库存"
+msgstr "在庫あり"
+
+msgid "制作请求"
+msgstr "製作リクエスト"
+
+msgid "搜索物品、全拼或首字母"
+msgstr "名前、ピンイン、頭文字で検索"
+
+msgid "搜索物品"
+msgstr "アイテムを検索"
+
+msgid "已备齐"
+msgstr "準備完了"
+
+msgid "选择数量"
+msgstr "数量を選択"
+
+msgid "制作数量"
+msgstr "製作数量"
+
+msgid "开始生产"
+msgstr "製作開始"
+
+msgid "确认"
+msgstr "確認"
+
+msgid "请先连接游戏窗口。"
+msgstr "先にゲーム画面に接続してください。"
+
+msgid "更新库存时，低于阈值就按设定数量下单。同一物品有待办时不重复下单。"
+msgstr "在庫更新時に基準を下回ったアイテムを指定数だけ依頼します。未完了の依頼があるアイテムは対象外です。"
+
+msgid "共 {count} 种物品"
+msgstr "{count} 種類"
+
+msgid "上次更新 {time}"
+msgstr "最終更新 {time}"
+
+msgid "此物品没有家园制作配方。"
+msgstr "このアイテムにはホーム製作レシピがありません。"
+
+msgid "正在收集并扫描背包…"
+msgstr "一括回収してバッグを確認中…"
+
+msgid "正在执行生产计划…"
+msgstr "製作計画を実行中…"
+
+msgid "原料不足，已保留请求。"
+msgstr "素材が不足しています。依頼は保留中です。"
+
+msgid "已停止。再次生产前请更新库存。"
+msgstr "停止しました。再開前に在庫を更新してください。"
+
+msgid "有批次尚未核实入包，请检查游戏后更新库存。"
+msgstr "入手を確認できない製作があります。ゲーム内で確認してから在庫を更新してください。"
+
+msgid "原料不足，无法开始生产。"
+msgstr "素材不足のため製作を開始できません。"
+
+msgid "库存或请求已变化，请重新确认计划。"
+msgstr "在庫または依頼が変わりました。計画を再確認してください。"
+
+msgid "无法读取家园终端数据。{error}"
+msgstr "ホーム端末データを読み込めません。{error}"
+
+msgid "入包数量按相邻两次背包库存的净增量确认。"
+msgstr "連続する2回のバッグ確認での純増分を入手数とします。"
+
+msgid "还没有制作请求。请在终端选择物品。"
+msgstr "製作依頼がありません。端末でアイテムを選択してください。"
+
+msgid "元素微粒将在开工前核对。"
+msgstr "製作前に元素微粒子の数を確認します。"
+
+msgid "缺少 {count}"
+msgstr "{count} 不足"
+
+msgid "开工前核对"
+msgstr "開始前に確認"
+
+msgid "没有可用的建筑、空位或原料，已保留请求。"
+msgstr "建物、空き枠、素材のいずれかが不足しています。依頼は保留中です。"
+
+msgid "生产计划"
+msgstr "製作計画"
+
+msgid "软木"
+msgstr "軟らかい木"
+
+msgid "硬木"
+msgstr "硬い木"
+
+msgid "尘石"
+msgstr "片塵石"
+
+msgid "坚岩"
+msgstr "堅岩石"
+
+msgid "破损的兽皮"
+msgstr "ぼろぼろの獣の皮"
+
+msgid "完整的兽皮"
+msgstr "綺麗な獣の皮"
+
+msgid "星质原液"
+msgstr "星の霊液"
+
+msgid "细密软绒"
+msgstr "ふわふわの綿毛"
+
+msgid "斑斓飞羽"
+msgstr "まだらの風切り羽"
+
+msgid "幽光鳞片"
+msgstr "幽光の鱗"
+
+msgid "移形软壳"
+msgstr "変形する軟殻"
+
+msgid "苔覆土壤"
+msgstr "苔むした土"
+
+msgid "磨损部件"
+msgstr "摩耗した部品"
+
+msgid "顺滑凝脂"
+msgstr "なめらかな油脂"
+
+msgid "兽灵之角"
+msgstr "獣霊の角"
+
+msgid "锋锐利喙"
+msgstr "鋭いくちばし"
+
+msgid "鳞光薄膜"
+msgstr "鱗光の薄膜"
+
+msgid "遗落旧蜕"
+msgstr "抜け殻"
+
+msgid "本质之砂"
+msgstr "元素の砂"
+
+msgid "凝形晶核"
+msgstr "凝結した晶核"
+
+msgid "密文轮盘"
+msgstr "秘文の円盤"
+
+msgid "元素凝质"
+msgstr "元素の塊"
+
+msgid "空脉叶片"
+msgstr "空脈の葉"
+
+msgid "恒定核心"
+msgstr "不変のコア"
+
+msgid "风铜矿"
+msgstr "風銅鉱"
+
+msgid "闪锡矿"
+msgstr "閃錫鉱"
+
+msgid "镜铁矿"
+msgstr "鏡鉄鉱"
+
+msgid "苍火黄矿"
+msgstr "蒼火の黄鉱"
+
+msgid "空铁矿"
+msgstr "空鉄鉱"
+
+msgid "闪硝矿"
+msgstr "閃硝鉱"
+
+msgid "焰光石原石"
+msgstr "焔光石の原石"
+
+msgid "白银"
+msgstr "白銀"
+
+msgid "月麻"
+msgstr "月光麻"
+
+msgid "云棉"
+msgstr "クモノワタ"
+
+msgid "红果"
+msgstr "エイプル"
+
+msgid "清月果"
+msgstr "清月の実"
+
+msgid "苦阳果"
+msgstr "ユースベリー"
+
+msgid "桃荔子"
+msgstr "リッチモモ"
+
+msgid "汁石"
+msgstr "チシキ"
+
+msgid "斑红菇"
+msgstr "紅斑キノコ"
+
+msgid "鹰咬豆"
+msgstr "タカマメ"
+
+msgid "曼德龙草"
+msgstr "マンドラゴン"
+
+msgid "水霖花"
+msgstr "シーリリィ"
+
+msgid "余烬菇"
+msgstr "フラムール"
+
+msgid "空之莲"
+msgstr "アエルータ"
+
+msgid "霜狼茅"
+msgstr "フロストカヤ"
+
+msgid "震雷果"
+msgstr "スタンシア"
+
+msgid "喵须草"
+msgstr "ネコヒゲ草"
+
+msgid "夜明菇"
+msgstr "アルブタケ"
+
+msgid "薰影草"
+msgstr "ダロマグラス"
+
+msgid "新鲜的兽肉"
+msgstr "新鮮な獣肉"
+
+msgid "新鲜的禽肉"
+msgstr "新鮮な鳥肉"
+
+msgid "新鲜的蛋"
+msgstr "新鮮な卵"
+
+msgid "醇厚的奶"
+msgstr "芳醇なミルク"
+
+msgid "因子果树种子"
+msgstr "因子の果樹の種"
+
+msgid "星语果树种子"
+msgstr "星語りの果樹の種"
+
+msgid "源脉果树种子"
+msgstr "源脈の果樹の種"
+
+msgid "细碎的星结之辉"
+msgstr "砕けた星輝鉱"
+
+msgid "金露花"
+msgstr "ゴールドロップ"
+
+msgid "岚灵花"
+msgstr "ウィンディール"
+
+msgid "飞燕花"
+msgstr "スウィフティー"
+
+msgid "加杜莲"
+msgstr "カドゥハス"
+
+msgid "纤维"
+msgstr "繊維"
+
+msgid "黄玉"
+msgstr "黄玉"
+
+msgid "蓝晶"
+msgstr "藍晶"
+
+msgid "白糖"
+msgstr "砂糖"
+
+msgid "蜜汁"
+msgstr "ハチミツ"
+
+msgid "金麦"
+msgstr "金麦"
+
+msgid "新月薯"
+msgstr "シンゲツイモ"
+
+msgid "丰盈玉米"
+msgstr "まんぷくコーン"
+
+msgid "脆心红萝"
+msgstr "紅あまダイコン"
+
+msgid "红茄"
+msgstr "潤いトマト"
+
+msgid "糖心包菜"
+msgstr "あまキャベツ"
+
+msgid "狼椒"
+msgstr "レッチルフ"
+
+msgid "水灵瓜"
+msgstr "スイミツカ"
+
+msgid "金沙南瓜"
+msgstr "キンサカボチャ"
+
+msgid "派派"
+msgstr "ペペ"
+
+msgid "雾荧蕈"
+msgstr "霧光キノコ"
+
+msgid "赤化汁石"
+msgstr "赤化チシキ"
+
+msgid "晶幽莓"
+msgstr "幽晶ベリー"
+
+msgid "皮质藏宝图"
+msgstr "革の宝の地図"
+
+msgid "水生仙人掌"
+msgstr "水生サボテン"
+
+msgid "鱼尾拖鞋"
+msgstr "魚の尾のスリッパ"
+
+msgid "手工陶俑"
+msgstr "手作りの土人形"
+
+msgid "半个汁石壳"
+msgstr "チシキの殻の半分"
+
+msgid "普通的星结卡"
+msgstr "普通のステラカード"
+
+msgid "奇特的星结卡"
+msgstr "特殊なステラカード"
+
+msgid "精美的星结卡"
+msgstr "精緻なステラカード"
+
+msgid "追忆的丝绪"
+msgstr "追憶の糸緒"
+
+msgid "玻璃镜片"
+msgstr "ガラスのレンズ"
+
+msgid "「孢子快跑解毒瓶」"
+msgstr "『胞子解毒剤』"
+
+msgid "黏黏球弹"
+msgstr "ベタベタ弾"
+
+msgid "夏露露村祭祀武器"
+msgstr "シャルル村の祭祀武器"
+
+msgid "夏露露村仪式篝火"
+msgstr "シャルル村の儀式用のかがり火"
+
+msgid "世界树圣楔"
+msgstr "聖樹の楔"
+
+msgid "玛姆浆果"
+msgstr "マムベリー"
+
+msgid "星引树木材"
+msgstr "エトワリーの木材"
+
+msgid "焰羽树树叶"
+msgstr "フレイザーの葉"
+
+msgid "纯净水晶"
+msgstr "純粋な水晶"
+
+msgid "红茄烘蛋"
+msgstr "潤いトマトのオムレツ"
+
+msgid "强效的曼德龙草"
+msgstr "強力なマンドラゴン"
+
+msgid "强效的水霖花"
+msgstr "強力なシーリリィ"
+
+msgid "强效的余烬菇"
+msgstr "強力なフラムール"
+
+msgid "强效的空之莲"
+msgstr "強力なアエルータ"
+
+msgid "强效的霜狼茅"
+msgstr "強力なフロストカヤ"
+
+msgid "强效的震雷果"
+msgstr "強力なスタンシア"
+
+msgid "强效的喵须草"
+msgstr "強力なネコヒゲ草"
+
+msgid "强效的夜明菇"
+msgstr "強力なアルブタケ"
+
+msgid "强效的薰影草"
+msgstr "強力なダロマグラス"
+
+msgid "耀目的金麦"
+msgstr "輝く金麦"
+
+msgid "耀目的新月薯"
+msgstr "輝くシンゲツイモ"
+
+msgid "耀目的丰盈玉米"
+msgstr "輝くまんぷくコーン"
+
+msgid "耀目的脆心红萝"
+msgstr "輝く紅あまダイコン"
+
+msgid "耀目的红茄"
+msgstr "輝く潤いトマト"
+
+msgid "耀目的糖心包菜"
+msgstr "輝くあまキャベツ"
+
+msgid "耀目的狼椒"
+msgstr "輝くレッチルフ"
+
+msgid "耀目的水灵瓜"
+msgstr "輝くスイミツカ"
+
+msgid "耀目的金沙南瓜"
+msgstr "輝くキンサカボチャ"
+
+msgid "耀目的派派"
+msgstr "輝くペペ"

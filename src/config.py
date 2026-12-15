@@ -208,9 +208,9 @@ config: AppConfig = {
         ["src.tasks.onetime.claim_daily_task", "ClaimDailyTask"],
         ["src.tasks.onetime.home_order_task", "HomeOrderTask"],
         ["src.tasks.onetime.seed_shop_task", "SeedShopTask"],
-        ["src.tasks.onetime.home_production_task", "HomeProductionTask"],
         ["src.tasks.onetime.run_route_task", "RunRouteTask"],
         ["src.tasks.onetime.run_patrol_task", "RunPatrolTask"],
+        ["src.tasks.onetime.home_inventory_task", "HomeInventoryTask"],
         ["src.tasks.test.test_screenshot_task", "TestScreenshotTask"],
         ["src.tasks.test.test_interaction_task", "TestInteractionTask"],
         ["src.tasks.test.test_treasure_band_task", "TestTreasureBandTask"],
@@ -218,6 +218,7 @@ config: AppConfig = {
         ["src.tasks.test.test_teleport_task", "TestTeleportTask"],
     ],
     "custom_tabs": [
+        ["src.gui.home_terminal_tab", "HomeTerminalTab"],
         ["src.gui.character_tab", "CharacterTab"],
         ["src.gui.combat_tab", "CombatTab"],
         ["src.gui.route_tab", "RouteTab"],

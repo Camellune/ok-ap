@@ -1,14 +1,16 @@
-"""Run planned batches with the shared production controls, without inspecting old jobs."""
+"""Select the planned ingredients and observe new production slots without collecting them."""
 
 from dataclasses import dataclass, replace
 
 from src.data.feature_list import FeatureList
 from src.data.home_orders import BACKPACK_ITEMS
-from src.home.orders.planner import PARTICLES, Batch
-from src.home.production import QUEUE_CAPACITY, QUEUE_SLOT_CENTERS, ProductionPanel
+from src.home.planner import PARTICLES, Batch
+from src.home.production import QUEUE_SLOT_CENTERS, ProductionPanel
 from src.home.reading import HomeReadError, ratio, recognize
 from src.image.home_items import detail_area, item_score, reference_frame
-from src.image.home_recipes import material_choice_info, material_slot_selected
+from src.image.home_recipes import material_choice_info, material_slot_selected, product_grade
+
+MATERIAL_CENTERS = ((1298, 361), (1349, 466), (1492, 495), (1612, 484))
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,16 +20,15 @@ class Running:
     started: float
 
 
-class OrderWorkshop:
-    """Order-only material selection and collection of our own completed slots."""
-
+class Workshop:
     def __init__(self, panel: ProductionPanel):
         self.panel = panel
         self.task = panel.task
         self.building = panel.building
 
-    def _picker(self):
-        self.task.click(0.676, 0.334, after_sleep=0.2)
+    def _picker(self, index=0):
+        x, y = MATERIAL_CENTERS[index]
+        self.task.click(x / 1920, y / 1080, after_sleep=0.2)
         return self.panel.wait_view(material_choice_info, "material picker")
 
     def _select(self, x, recipe):
@@ -71,6 +72,15 @@ class OrderWorkshop:
         if max(first)[0] >= required:
             return first, []
         # Wheel events don't move this horizontal list. One column overlaps.
+        self._scroll_options()
+        last = self._particle_page(
+            self.panel.wait_view(material_choice_info, "last particles"), (692, 840, 987, 1134, 1282)
+        )
+        if first[-1][0] != last[0][0]:
+            raise HomeReadError("Particle list did not reach its end")
+        return first, last[1:]
+
+    def _scroll_options(self):
         self.task.swipe(
             round(0.626 * self.task.width),
             round(0.407 * self.task.height),
@@ -79,12 +89,6 @@ class OrderWorkshop:
             450,
         )
         self.task.sleep(0.4)
-        last = self._particle_page(
-            self.panel.wait_view(material_choice_info, "last particles"), (692, 840, 987, 1134, 1282)
-        )
-        if first[-1][0] != last[0][0]:
-            raise HomeReadError("Particle list did not reach its end")
-        return first, last[1:]
 
     def particle_stock(self, recipe, required):
         self.panel.open_recipe(self.panel.next_frame(), recipe)
@@ -105,63 +109,91 @@ class OrderWorkshop:
         self._select(x, job.recipe)
         return min(job.quantity, quantity)
 
-    def enqueue(self, job: Batch) -> Running | None:
+    def _choose_grade(self, job, grade):
+        frame = self.panel.refresh_quality(job.recipe, "low" if grade <= 2 else "high")
+        if product_grade(frame) == grade:
+            return
+        # All five grades share artwork. Recheck the result at the Start button.
+        for index, slot in enumerate(job.recipe.ingredients):
+            if not slot.affects_quality:
+                continue
+            picker = self._picker(index)
+            x = 953 + (grade - 3) * 148
+            icon = BACKPACK_ITEMS[job.inputs[index][0]].icon
+            if item_score(detail_area(picker, (x, 420, 102)), icon) < 0.62:
+                raise HomeReadError("Cannot identify the requested food ingredient")
+            self._select(x, job.recipe)
+
+    def _choose_herb(self, index, key, recipe):
+        picker = self._picker(index)
+        for page, columns in enumerate(((625, 772, 920, 1068, 1215), (692, 840, 987, 1134, 1282))):
+            if page:
+                self._scroll_options()
+                picker = self.panel.wait_view(material_choice_info, "remaining herbs")
+            for x in columns:
+                if item_score(detail_area(picker, (x, 420, 102)), BACKPACK_ITEMS[key].icon) >= 0.7:
+                    self._select(x, recipe)
+                    return
+        raise HomeReadError(f"Herb not found: {key}")
+
+    def enqueue(self, job: Batch, before_start=None) -> Running | None:
         """Touch only a free slot. A failed confirmation never retries the start click."""
         frame, free = self.panel.wait_queue("free production slots")
         if not free:
             return None
         frame = self.panel.open_recipe(frame, job.recipe)
-        wood = len(job.recipe.ingredients[0].options) > 1
+        grade = BACKPACK_ITEMS[job.item].grade if len(job.recipe.products) > 1 else 0
+        herbs = [
+            key
+            for slot, (key, _) in zip(job.recipe.ingredients, job.inputs, strict=True)
+            if slot.material_group and key != PARTICLES and len(slot.options) > 2
+        ]
         quantity = job.quantity
-        if wood:
+        if job.item == 350006:
             self._choose_wood(frame, job)
         elif any(key == PARTICLES for key, _ in job.inputs):
             quantity = self._choose_particles(job)
+        elif grade:
+            self._choose_grade(job, grade)
+        for index, key in enumerate(herbs):
+            self._choose_herb(index, key, job.recipe)
 
         def selection_ok(current):
-            return not wood or self._wood_matches(current, job.inputs[0][0])
+            if grade and product_grade(current) != grade:
+                return False
+            if job.item == 350006:
+                return self._wood_matches(current, job.inputs[0][0])
+            return all(
+                item_score(detail_area(current, (*MATERIAL_CENTERS[index], 66)), BACKPACK_ITEMS[key].icon) > 0.65
+                for index, key in enumerate(herbs)
+            )
 
         started = self.panel.start_batch(
-            job.recipe, quantity, quantity_mode="direct", selection_ok=selection_ok, expected_free=free
+            job.recipe,
+            quantity,
+            selection_ok=selection_ok,
+            expected_free=free,
+            before_start=before_start,
         )
         self.task.log_info(f"Queued {self.building}: {job.recipe.name} × {started.quantity}")
         return Running(replace(job, quantity=started.quantity), started.slot, started.started)
 
-    def collect(self, running: Running) -> int:
-        """Return remaining runs. Only collect a fully completed, verified slot."""
+    def remaining(self, running: Running) -> int:
+        """Observe only. A ready slot calls for a refresh, never an inventory credit."""
         index = running.slot
         y = QUEUE_SLOT_CENTERS[index]
         total = running.batch.quantity
-        free = QUEUE_CAPACITY - index - 1
         area = self.task.box_of_screen(0.210, y - 0.05, 0.248, y + 0.04)
-        clicked = False
-        retry_at = 0
         for frame in self.task.loop(8, raise_if_time_out=False):
             if frame is None or not self.panel.on_building(frame):
                 continue
-            slots = self.panel.count_idle_slots(frame)
-            if clicked and slots == free + 1:
-                self.panel.wait_queue("order batch collected", lambda _frame, n: n == free + 1)
-                return 0
-            if self.task.active_time() < retry_at:
-                self.task.sleep(0.08)
-                continue
             value = self.panel.slot_progress(frame, index)
-            basket = self.task.find_one(FeatureList.home_hatch_collect, box=area, frame=frame)
-            if not value or value[1] != total or not value[0].isdecimal():
-                if not basket or self.panel.slot_quantity(frame, index) != total:
-                    continue
-                done = total
-            else:
-                done = int(value[0])
-            if done < total:
-                return total - done
-            if done == total and basket:
-                if slots != free:
-                    raise HomeReadError("Order queue changed before collection")
-                # A short job can finish while the book is still animating. Its product
-                # is a larger claim target than the basket next to the cancel control.
-                self.task.click(0.132, y + 0.012, after_sleep=0.18)
-                clicked = True
-                retry_at = self.task.active_time() + 1.2
-        raise HomeReadError(f"Cannot confirm order batch in {self.building} slot {index + 1}")
+            if value and value[1] == total and value[0].isdecimal() and int(value[0]) < total:
+                return total - int(value[0])
+            if (
+                self.task.find_one(FeatureList.home_hatch_collect, box=area, frame=frame)
+                and self.panel.slot_quantity(frame, index) == total
+            ):
+                return 0
+            self.task.sleep(0.12)
+        raise HomeReadError(f"Cannot verify {self.building} slot {index + 1}")

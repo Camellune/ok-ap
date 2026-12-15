@@ -13,6 +13,7 @@ dependencies = [
     "imagehash==4.3.2",
     "pyautogui==0.9.54",
     "pynput==1.8.2",
+    "pypinyin>=0.55,<1",
     "playwright==1.57.0",
     "typing-extensions>=4.16,<5",
 ]
@@ -27,7 +28,6 @@ dev = [
     "packaging",
     "polib",
     "pycryptodome>=3.20,<4",
-    "pypinyin>=0.55,<1",
     "PyYAML>=6.0,<7",
     # 精确 pin：.pre-commit-config.yaml 的 ruff-format rev 必须与此处一致，
     # 否则本地 hook 与 CI 的 ruff format --check 结果会分歧。升级时两处同步改。

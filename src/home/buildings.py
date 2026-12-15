@@ -8,7 +8,7 @@ from ok.feature.Box import Box
 from src.core.base_game_task import BaseGameTask
 from src.data.feature_list import FeatureList
 from src.data.home_buildings import HomeBuilding
-from src.data.home_recipes import RECIPES_BY_BUILDING
+from src.data.home_orders import CRAFTS_BY_BUILDING
 from src.data.page import page_home
 from src.image.home_buildings import BUILDING_GRID, building_grid_clear, find_building_cards, matches_building_detail
 from src.image.stability import hamming_distance, perceptual_hash
@@ -85,14 +85,24 @@ class BuildingNavigator:
             raise WaitFailedException("Missing frame while opening Building Management")
         if self.list_visible(frame):
             return
-        if self.queue_visible(frame) or any(matches_building_detail(frame, b) for b in RECIPES_BY_BUILDING):
+        if self.queue_visible(frame) or any(matches_building_detail(frame, b) for b in CRAFTS_BY_BUILDING):
             self.close()
             return
         if not self.task.ui_ensure(page_home):
             raise WaitFailedException("Could not reach home")
-        self.task.wait_click_feature(
-            FeatureList.home_building_manage, time_out=10, raise_if_not_found=True, after_sleep=0
-        )
+        # 家园淡入时入口已经可见，但游戏可能忽略第一次点击。只在同一帧
+        # 仍能确认家园和管理入口时重试，翻书或进入列表后不再点旧位置。
+        retry_at = 0.0
+        for frame in self.task.loop(10, raise_if_time_out=False):
+            if self.list_visible(frame):
+                return
+            now = self.task.active_time()
+            if frame is None or now < retry_at or not self.task._ui_page_appear_in_frame(page_home, frame):
+                continue
+            if target := self.task.find_one(FeatureList.home_building_manage, frame=frame):
+                self.task.click_box(target, after_sleep=0)
+                retry_at = now + 1
+        raise WaitFailedException("Building Management did not appear")
 
     def _grid_hash(self):
         frame = self.task.next_frame()

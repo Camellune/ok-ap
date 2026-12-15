@@ -1,4 +1,4 @@
-"""Stable home building identities shared by navigation, production and the queue editor."""
+"""Stable home building identities shared by navigation and production."""
 
 import json
 from dataclasses import dataclass

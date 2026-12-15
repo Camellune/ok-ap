@@ -24,6 +24,7 @@ from src.tasks.onetime.commission_daily_task import CommissionDailyTask
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
 from src.tasks.onetime.home_hatch_task import HomeHatchTask
+from src.tasks.onetime.home_inventory_task import HomeInventoryTask
 from src.tasks.onetime.home_order_task import HomeOrderTask
 from src.tasks.onetime.run_patrol_task import RunPatrolTask
 from src.tasks.onetime.run_route_task import RunRouteTask
@@ -176,6 +177,7 @@ class TestTaskLoginPatch(unittest.TestCase):
             HomeHatchTask,
             CommissionDailyTask,
             ClaimDailyTask,
+            HomeInventoryTask,
             HomeOrderTask,
             RunRouteTask,
             CloudRunRouteTask,
@@ -229,7 +231,15 @@ class TestTaskLoginPatch(unittest.TestCase):
             (55.8, page_main),
             (56.6, page_main),
         ]
-        for cls in (HomeDailyTask, ClaimDailyTask, CommissionDailyTask, HomeOrderTask, RunRouteTask, RunPatrolTask):
+        for cls in (
+            HomeDailyTask,
+            ClaimDailyTask,
+            CommissionDailyTask,
+            HomeInventoryTask,
+            HomeOrderTask,
+            RunRouteTask,
+            RunPatrolTask,
+        ):
             with self.subTest(task=cls.__name__):
                 executor = _make_executor()
                 task = self._build_task(cls, executor)

@@ -585,8 +585,6 @@ msgstr "路線佇列"
 msgid "循环运行"
 msgstr "循環執行"
 
-msgid "等待空位并继续排产，已排产数量跨轮累计。"
-msgstr "等待空位並繼續排產，已排產數量跨輪累計。"
 
 msgid "全部路线完成后，从第一条重新开始。"
 msgstr "所有路線完成後，從第一條重新開始。"
@@ -1731,14 +1729,8 @@ msgstr "偵測到黃光招式提示時自動按下彈反鍵。"
 msgid "官方云游戏"
 msgstr "官方雲端遊戲"
 
-msgid "生产队列"
-msgstr "生產佇列"
 
-msgid "家园生产队列"
-msgstr "家園生產佇列"
 
-msgid "按所选配方在家园建筑中安排生产。"
-msgstr "依照所選配方在家園建築中安排生產。"
 
 msgid "生产数量"
 msgstr "生產數量"
@@ -1746,11 +1738,7 @@ msgstr "生產數量"
 msgid "灵角摆饰"
 msgstr "靈角擺飾"
 
-msgid "请先选择家园配方并填写数量。"
-msgstr "請先選擇家園配方並填寫數量。"
 
-msgid "生产队列含有无效的配方或数量。"
-msgstr "生產佇列含有無效的配方或數量。"
 
 msgid "建筑忙碌"
 msgstr "建築忙碌"
@@ -1836,20 +1824,12 @@ msgstr "工作台"
 msgid "工作室"
 msgstr "工作室"
 
-msgid "选择配方"
-msgstr "選擇配方"
 
-msgid "不可用 · {recipe}"
-msgstr "無法使用 · {recipe}"
 
 msgid "待生产"
 msgstr "待生產"
 
-msgid "请为队列第 {number} 项选择建筑。"
-msgstr "請為佇列第 {number} 項選擇建築。"
 
-msgid "请为队列第 {number} 项选择配方。"
-msgstr "請為佇列第 {number} 項選擇配方。"
 
 msgid "未找到建筑"
 msgstr "找不到建築"
@@ -1860,20 +1840,10 @@ msgstr "無法讀取建築佇列"
 msgid "未找到配方"
 msgstr "找不到配方"
 
-msgid "配方队列"
-msgstr "配方佇列"
 
-msgid "读取后将替换当前生产队列。"
-msgstr "讀取後將取代目前的生產佇列。"
 
-msgid "尚未保存生产方案。"
-msgstr "尚未儲存生產方案。"
 
-msgid "生产方案格式有误，请检查 {path}。"
-msgstr "生產方案格式有誤，請檢查 {path}。"
 
-msgid "无法访问生产方案。{error}"
-msgstr "無法存取生產方案。{error}"
 
 msgid "熔炉"
 msgstr "熔爐"
@@ -2156,3 +2126,552 @@ msgstr "蜂蜜鬆餅"
 
 msgid "金麦奶早餐"
 msgstr "金麥奶早餐"
+
+msgid "家园终端"
+msgstr "家園終端"
+
+msgid "终端"
+msgstr "終端"
+
+msgid "制作详情"
+msgstr "製作詳情"
+
+msgid "请求管理"
+msgstr "請求管理"
+
+msgid "新增请求"
+msgstr "新增請求"
+
+msgid "编辑请求"
+msgstr "編輯請求"
+
+msgid "继续生产"
+msgstr "繼續生產"
+
+msgid "取消待办"
+msgstr "取消待辦"
+
+msgid "更新背包库存"
+msgstr "更新揹包庫存"
+
+msgid "一键收集家园并扫描背包，按补货规则下单，继续制作未完成的请求。"
+msgstr "一鍵收集家園並掃描揹包，依補貨規則下單，繼續製作未完成的請求。"
+
+msgid "停止"
+msgstr "停止"
+
+msgid "物品"
+msgstr "物品"
+
+msgid "库存"
+msgstr "庫存"
+
+msgid "制作中"
+msgstr "製作中"
+
+msgid "排队中"
+msgstr "排隊中"
+
+msgid "来源"
+msgstr "來源"
+
+msgid "已入包 / 请求"
+msgstr "已入包 / 請求"
+
+msgid "低于"
+msgstr "低於"
+
+msgid "下单数量"
+msgstr "下單數量"
+
+msgid "没有匹配的物品"
+msgstr "沒有匹配的物品"
+
+msgid "请先更新背包库存。"
+msgstr "請先更新揹包庫存。"
+
+msgid "元素微粒"
+msgstr "元素微粒"
+
+msgid "手动"
+msgstr "手動"
+
+msgid "家园订单"
+msgstr "家園訂單"
+
+msgid "自动补货"
+msgstr "自動補貨"
+
+msgid "启用"
+msgstr "啓用"
+
+msgid "停用"
+msgstr "停用"
+
+msgid "库存低于"
+msgstr "庫存低於"
+
+msgid "上一步"
+msgstr "上一步"
+
+msgid "使用库存"
+msgstr "使用庫存"
+
+msgid "需制作"
+msgstr "需製作"
+
+msgid "缺少"
+msgstr "缺少"
+
+msgid "清除所有未完成请求和待核对记录？游戏内已开工的批次会继续生产。"
+msgstr "清除所有未完成請求和待覈對記錄？遊戲內已開工的批次會繼續生產。"
+
+msgid "全部物品"
+msgstr "全部物品"
+
+msgid "可制作"
+msgstr "可製作"
+
+msgid "有库存"
+msgstr "有庫存"
+
+msgid "制作请求"
+msgstr "製作請求"
+
+msgid "搜索物品、全拼或首字母"
+msgstr "搜索物品、全拼或首字母"
+
+msgid "搜索物品"
+msgstr "搜索物品"
+
+msgid "已备齐"
+msgstr "已備齊"
+
+msgid "选择数量"
+msgstr "選擇數量"
+
+msgid "制作数量"
+msgstr "製作數量"
+
+msgid "开始生产"
+msgstr "開始生產"
+
+msgid "确认"
+msgstr "確認"
+
+msgid "请先连接游戏窗口。"
+msgstr "請先連接遊戲窗口。"
+
+msgid "更新库存时，低于阈值就按设定数量下单。同一物品有待办时不重复下单。"
+msgstr "更新庫存時，低於閾值就按設定數量下單。同一物品有待辦時不重複下單。"
+
+msgid "共 {count} 种物品"
+msgstr "共 {count} 種物品"
+
+msgid "上次更新 {time}"
+msgstr "上次更新 {time}"
+
+msgid "此物品没有家园制作配方。"
+msgstr "此物品沒有家園製作配方。"
+
+msgid "正在收集并扫描背包…"
+msgstr "正在收集並掃描揹包…"
+
+msgid "正在执行生产计划…"
+msgstr "正在執行生產計劃…"
+
+msgid "原料不足，已保留请求。"
+msgstr "原料不足，已保留請求。"
+
+msgid "已停止。再次生产前请更新库存。"
+msgstr "已停止。再次生產前請更新庫存。"
+
+msgid "有批次尚未核实入包，请检查游戏后更新库存。"
+msgstr "有批次尚未覈實入包，請檢查遊戲後更新庫存。"
+
+msgid "原料不足，无法开始生产。"
+msgstr "原料不足，無法開始生產。"
+
+msgid "库存或请求已变化，请重新确认计划。"
+msgstr "庫存或請求已變化，請重新確認計劃。"
+
+msgid "无法读取家园终端数据。{error}"
+msgstr "無法讀取家園終端數據。{error}"
+
+msgid "入包数量按相邻两次背包库存的净增量确认。"
+msgstr "入包數量按相鄰兩次揹包庫存的淨增量確認。"
+
+msgid "还没有制作请求。请在终端选择物品。"
+msgstr "還沒有製作請求。請在終端選擇物品。"
+
+msgid "元素微粒将在开工前核对。"
+msgstr "元素微粒將在開工前核對。"
+
+msgid "缺少 {count}"
+msgstr "缺少 {count}"
+
+msgid "开工前核对"
+msgstr "開工前核對"
+
+msgid "没有可用的建筑、空位或原料，已保留请求。"
+msgstr "沒有可用的建築、空位或原料，已保留請求。"
+
+msgid "生产计划"
+msgstr "生產計劃"
+
+msgid "软木"
+msgstr "軟木"
+
+msgid "硬木"
+msgstr "硬木"
+
+msgid "尘石"
+msgstr "塵石"
+
+msgid "坚岩"
+msgstr "堅巖"
+
+msgid "破损的兽皮"
+msgstr "破損的獸皮"
+
+msgid "完整的兽皮"
+msgstr "完整的獸皮"
+
+msgid "星质原液"
+msgstr "星質原液"
+
+msgid "细密软绒"
+msgstr "細密軟絨"
+
+msgid "斑斓飞羽"
+msgstr "斑斕飛羽"
+
+msgid "幽光鳞片"
+msgstr "幽光鱗片"
+
+msgid "移形软壳"
+msgstr "移形軟殼"
+
+msgid "苔覆土壤"
+msgstr "苔覆土壤"
+
+msgid "磨损部件"
+msgstr "磨損部件"
+
+msgid "顺滑凝脂"
+msgstr "順滑凝脂"
+
+msgid "兽灵之角"
+msgstr "獸靈之角"
+
+msgid "锋锐利喙"
+msgstr "鋒銳利喙"
+
+msgid "鳞光薄膜"
+msgstr "鱗光薄膜"
+
+msgid "遗落旧蜕"
+msgstr "遺落舊蛻"
+
+msgid "本质之砂"
+msgstr "本質之砂"
+
+msgid "凝形晶核"
+msgstr "凝形晶核"
+
+msgid "密文轮盘"
+msgstr "密文輪盤"
+
+msgid "元素凝质"
+msgstr "元素凝質"
+
+msgid "空脉叶片"
+msgstr "空脈葉片"
+
+msgid "恒定核心"
+msgstr "恆定核心"
+
+msgid "风铜矿"
+msgstr "風銅礦"
+
+msgid "闪锡矿"
+msgstr "閃錫礦"
+
+msgid "镜铁矿"
+msgstr "鏡鐵礦"
+
+msgid "苍火黄矿"
+msgstr "蒼火黃礦"
+
+msgid "空铁矿"
+msgstr "空鐵礦"
+
+msgid "闪硝矿"
+msgstr "閃硝礦"
+
+msgid "焰光石原石"
+msgstr "焰光石原石"
+
+msgid "白银"
+msgstr "白銀"
+
+msgid "月麻"
+msgstr "月麻"
+
+msgid "云棉"
+msgstr "雲棉"
+
+msgid "红果"
+msgstr "紅果"
+
+msgid "清月果"
+msgstr "清月果"
+
+msgid "苦阳果"
+msgstr "苦陽果"
+
+msgid "桃荔子"
+msgstr "桃荔子"
+
+msgid "汁石"
+msgstr "汁石"
+
+msgid "斑红菇"
+msgstr "斑紅菇"
+
+msgid "鹰咬豆"
+msgstr "鷹咬豆"
+
+msgid "曼德龙草"
+msgstr "曼德龍草"
+
+msgid "水霖花"
+msgstr "水霖花"
+
+msgid "余烬菇"
+msgstr "餘燼菇"
+
+msgid "空之莲"
+msgstr "空之蓮"
+
+msgid "霜狼茅"
+msgstr "霜狼茅"
+
+msgid "震雷果"
+msgstr "震雷果"
+
+msgid "喵须草"
+msgstr "喵須草"
+
+msgid "夜明菇"
+msgstr "夜明菇"
+
+msgid "薰影草"
+msgstr "薰影草"
+
+msgid "新鲜的兽肉"
+msgstr "新鮮的獸肉"
+
+msgid "新鲜的禽肉"
+msgstr "新鮮的禽肉"
+
+msgid "新鲜的蛋"
+msgstr "新鮮的蛋"
+
+msgid "醇厚的奶"
+msgstr "醇厚的奶"
+
+msgid "因子果树种子"
+msgstr "因子果樹種子"
+
+msgid "星语果树种子"
+msgstr "星語果樹種子"
+
+msgid "源脉果树种子"
+msgstr "源脈果樹種子"
+
+msgid "细碎的星结之辉"
+msgstr "細碎的星結之輝"
+
+msgid "金露花"
+msgstr "金露花"
+
+msgid "岚灵花"
+msgstr "嵐靈花"
+
+msgid "飞燕花"
+msgstr "飛燕花"
+
+msgid "加杜莲"
+msgstr "加杜蓮"
+
+msgid "纤维"
+msgstr "纖維"
+
+msgid "黄玉"
+msgstr "黃玉"
+
+msgid "蓝晶"
+msgstr "藍晶"
+
+msgid "白糖"
+msgstr "白糖"
+
+msgid "蜜汁"
+msgstr "蜜汁"
+
+msgid "金麦"
+msgstr "金麥"
+
+msgid "新月薯"
+msgstr "新月薯"
+
+msgid "丰盈玉米"
+msgstr "豐盈玉米"
+
+msgid "脆心红萝"
+msgstr "脆心紅蘿"
+
+msgid "红茄"
+msgstr "紅茄"
+
+msgid "糖心包菜"
+msgstr "糖心包菜"
+
+msgid "狼椒"
+msgstr "狼椒"
+
+msgid "水灵瓜"
+msgstr "水靈瓜"
+
+msgid "金沙南瓜"
+msgstr "金沙南瓜"
+
+msgid "派派"
+msgstr "派派"
+
+msgid "雾荧蕈"
+msgstr "霧熒蕈"
+
+msgid "赤化汁石"
+msgstr "赤化汁石"
+
+msgid "晶幽莓"
+msgstr "晶幽莓"
+
+msgid "皮质藏宝图"
+msgstr "皮質藏寶圖"
+
+msgid "水生仙人掌"
+msgstr "水生仙人掌"
+
+msgid "鱼尾拖鞋"
+msgstr "魚尾拖鞋"
+
+msgid "手工陶俑"
+msgstr "手工陶俑"
+
+msgid "半个汁石壳"
+msgstr "半個汁石殼"
+
+msgid "普通的星结卡"
+msgstr "普通的星結卡"
+
+msgid "奇特的星结卡"
+msgstr "奇特的星結卡"
+
+msgid "精美的星结卡"
+msgstr "精美的星結卡"
+
+msgid "追忆的丝绪"
+msgstr "追憶的絲緒"
+
+msgid "玻璃镜片"
+msgstr "玻璃鏡片"
+
+msgid "「孢子快跑解毒瓶」"
+msgstr "「孢子快跑解毒瓶」"
+
+msgid "黏黏球弹"
+msgstr "黏黏球彈"
+
+msgid "夏露露村祭祀武器"
+msgstr "夏露露村祭祀武器"
+
+msgid "夏露露村仪式篝火"
+msgstr "夏露露村儀式篝火"
+
+msgid "世界树圣楔"
+msgstr "世界樹聖楔"
+
+msgid "玛姆浆果"
+msgstr "瑪姆漿果"
+
+msgid "星引树木材"
+msgstr "星引樹木材"
+
+msgid "焰羽树树叶"
+msgstr "焰羽樹樹葉"
+
+msgid "纯净水晶"
+msgstr "純淨水晶"
+
+msgid "红茄烘蛋"
+msgstr "紅茄烘蛋"
+
+msgid "强效的曼德龙草"
+msgstr "強效的曼德龍草"
+
+msgid "强效的水霖花"
+msgstr "強效的水霖花"
+
+msgid "强效的余烬菇"
+msgstr "強效的餘燼菇"
+
+msgid "强效的空之莲"
+msgstr "強效的空之蓮"
+
+msgid "强效的霜狼茅"
+msgstr "強效的霜狼茅"
+
+msgid "强效的震雷果"
+msgstr "強效的震雷果"
+
+msgid "强效的喵须草"
+msgstr "強效的喵須草"
+
+msgid "强效的夜明菇"
+msgstr "強效的夜明菇"
+
+msgid "强效的薰影草"
+msgstr "強效的薰影草"
+
+msgid "耀目的金麦"
+msgstr "耀目的金麥"
+
+msgid "耀目的新月薯"
+msgstr "耀目的新月薯"
+
+msgid "耀目的丰盈玉米"
+msgstr "耀目的豐盈玉米"
+
+msgid "耀目的脆心红萝"
+msgstr "耀目的脆心紅蘿"
+
+msgid "耀目的红茄"
+msgstr "耀目的紅茄"
+
+msgid "耀目的糖心包菜"
+msgstr "耀目的糖心包菜"
+
+msgid "耀目的狼椒"
+msgstr "耀目的狼椒"
+
+msgid "耀目的水灵瓜"
+msgstr "耀目的水靈瓜"
+
+msgid "耀目的金沙南瓜"
+msgstr "耀目的金沙南瓜"
+
+msgid "耀目的派派"
+msgstr "耀目的派派"

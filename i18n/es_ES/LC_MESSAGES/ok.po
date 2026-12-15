@@ -585,8 +585,6 @@ msgstr "Cola de rutas"
 msgid "循环运行"
 msgstr "Repetir la cola"
 
-msgid "等待空位并继续排产，已排产数量跨轮累计。"
-msgstr "Espera a que haya espacios libres y sigue programando la producción. El progreso se acumula entre pasadas."
 
 msgid "全部路线完成后，从第一条重新开始。"
 msgstr "Al terminar la última ruta, vuelve a empezar por la primera."
@@ -1731,14 +1729,8 @@ msgstr "Pulsa automáticamente la tecla de parry al detectar un destello amarill
 msgid "官方云游戏"
 msgstr "Juego en la nube oficial"
 
-msgid "生产队列"
-msgstr "Cola de producción"
 
-msgid "家园生产队列"
-msgstr "Cola de producción del hogar"
 
-msgid "按所选配方在家园建筑中安排生产。"
-msgstr "Programa la producción en los edificios del hogar con las recetas elegidas."
 
 msgid "生产数量"
 msgstr "Cantidad a producir"
@@ -1746,11 +1738,7 @@ msgstr "Cantidad a producir"
 msgid "灵角摆饰"
 msgstr "Adorno de cuerno espiritual"
 
-msgid "请先选择家园配方并填写数量。"
-msgstr "Primero elige una receta del hogar e indica la cantidad."
 
-msgid "生产队列含有无效的配方或数量。"
-msgstr "La cola de producción contiene una receta o una cantidad no válida."
 
 msgid "建筑忙碌"
 msgstr "Edificio ocupado"
@@ -1836,20 +1824,12 @@ msgstr "Banco de trabajo"
 msgid "工作室"
 msgstr "Taller"
 
-msgid "选择配方"
-msgstr "Seleccionar receta"
 
-msgid "不可用 · {recipe}"
-msgstr "No disponible · {recipe}"
 
 msgid "待生产"
 msgstr "Pendiente de producción"
 
-msgid "请为队列第 {number} 项选择建筑。"
-msgstr "Selecciona un edificio para el elemento {number} de la cola."
 
-msgid "请为队列第 {number} 项选择配方。"
-msgstr "Selecciona una receta para el elemento {number} de la cola."
 
 msgid "未找到建筑"
 msgstr "Edificio no encontrado"
@@ -1860,20 +1840,10 @@ msgstr "No se pudo leer la cola del edificio"
 msgid "未找到配方"
 msgstr "Receta no encontrada"
 
-msgid "配方队列"
-msgstr "Cola de recetas"
 
-msgid "读取后将替换当前生产队列。"
-msgstr "Al cargar el plan se sustituirá la cola de producción actual."
 
-msgid "尚未保存生产方案。"
-msgstr "No hay planes de producción guardados."
 
-msgid "生产方案格式有误，请检查 {path}。"
-msgstr "El formato del plan de producción no es válido. Comprueba {path}."
 
-msgid "无法访问生产方案。{error}"
-msgstr "No se pudo acceder al plan de producción. {error}"
 
 msgid "熔炉"
 msgstr "Horno de fundición"
@@ -2156,3 +2126,552 @@ msgstr "Tortitas de miel"
 
 msgid "金麦奶早餐"
 msgstr "Desayuno de trigo dorado y leche"
+
+msgid "家园终端"
+msgstr "Terminal del hogar"
+
+msgid "终端"
+msgstr "Terminal"
+
+msgid "制作详情"
+msgstr "Producción"
+
+msgid "请求管理"
+msgstr "Solicitudes"
+
+msgid "新增请求"
+msgstr "Nueva solicitud"
+
+msgid "编辑请求"
+msgstr "Editar solicitud"
+
+msgid "继续生产"
+msgstr "Reanudar"
+
+msgid "取消待办"
+msgstr "Cancelar pendientes"
+
+msgid "更新背包库存"
+msgstr "Actualizar inventario"
+
+msgid "一键收集家园并扫描背包，按补货规则下单，继续制作未完成的请求。"
+msgstr "Recoge la producción del hogar y escanea la mochila. Aplica las reglas de reposición y reanuda las solicitudes de fabricación pendientes."
+
+msgid "停止"
+msgstr "Detener"
+
+msgid "物品"
+msgstr "Objeto"
+
+msgid "库存"
+msgstr "Existencias"
+
+msgid "制作中"
+msgstr "En curso"
+
+msgid "排队中"
+msgstr "En cola"
+
+msgid "来源"
+msgstr "Origen"
+
+msgid "已入包 / 请求"
+msgstr "Recibido / solicitado"
+
+msgid "低于"
+msgstr "Por debajo de"
+
+msgid "下单数量"
+msgstr "Cantidad a pedir"
+
+msgid "没有匹配的物品"
+msgstr "No hay coincidencias"
+
+msgid "请先更新背包库存。"
+msgstr "Primero actualiza el inventario."
+
+msgid "元素微粒"
+msgstr "Partículas elementales"
+
+msgid "手动"
+msgstr "Manual"
+
+msgid "家园订单"
+msgstr "Pedido del hogar"
+
+msgid "自动补货"
+msgstr "Reposición automática"
+
+msgid "启用"
+msgstr "Activado"
+
+msgid "停用"
+msgstr "Desactivado"
+
+msgid "库存低于"
+msgstr "Si hay menos de"
+
+msgid "上一步"
+msgstr "Atrás"
+
+msgid "使用库存"
+msgstr "Del inventario"
+
+msgid "需制作"
+msgstr "Por fabricar"
+
+msgid "缺少"
+msgstr "Falta"
+
+msgid "清除所有未完成请求和待核对记录？游戏内已开工的批次会继续生产。"
+msgstr "¿Borrar las solicitudes pendientes y los lotes sin verificar? Los lotes iniciados en el juego seguirán en curso."
+
+msgid "全部物品"
+msgstr "Todos"
+
+msgid "可制作"
+msgstr "Fabricable"
+
+msgid "有库存"
+msgstr "En inventario"
+
+msgid "制作请求"
+msgstr "Solicitudes de producción"
+
+msgid "搜索物品、全拼或首字母"
+msgstr "Buscar por nombre, pinyin o iniciales"
+
+msgid "搜索物品"
+msgstr "Buscar objetos"
+
+msgid "已备齐"
+msgstr "Listo"
+
+msgid "选择数量"
+msgstr "Elegir cantidad"
+
+msgid "制作数量"
+msgstr "Cantidad a fabricar"
+
+msgid "开始生产"
+msgstr "Iniciar producción"
+
+msgid "确认"
+msgstr "Confirmar"
+
+msgid "请先连接游戏窗口。"
+msgstr "Conéctate primero a la ventana del juego."
+
+msgid "更新库存时，低于阈值就按设定数量下单。同一物品有待办时不重复下单。"
+msgstr "Al actualizar el inventario se pide la cantidad indicada si las existencias están por debajo del umbral. Se omiten los objetos con solicitudes pendientes."
+
+msgid "共 {count} 种物品"
+msgstr "{count} objetos"
+
+msgid "上次更新 {time}"
+msgstr "Última actualización {time}"
+
+msgid "此物品没有家园制作配方。"
+msgstr "Este objeto no tiene receta de hogar."
+
+msgid "正在收集并扫描背包…"
+msgstr "Recogiendo objetos y revisando la mochila…"
+
+msgid "正在执行生产计划…"
+msgstr "Ejecutando el plan de producción…"
+
+msgid "原料不足，已保留请求。"
+msgstr "Faltan materiales. La solicitud sigue en cola."
+
+msgid "已停止。再次生产前请更新库存。"
+msgstr "Se ha detenido. Actualiza el inventario antes de reanudar."
+
+msgid "有批次尚未核实入包，请检查游戏后更新库存。"
+msgstr "Quedan lotes sin verificar. Revisa el juego y actualiza el inventario."
+
+msgid "原料不足，无法开始生产。"
+msgstr "No hay materiales suficientes para empezar."
+
+msgid "库存或请求已变化，请重新确认计划。"
+msgstr "El inventario o las solicitudes cambiaron. Revisa el plan."
+
+msgid "无法读取家园终端数据。{error}"
+msgstr "No se pudieron leer los datos del terminal. {error}"
+
+msgid "入包数量按相邻两次背包库存的净增量确认。"
+msgstr "La cantidad recibida se calcula con el aumento neto entre dos revisiones consecutivas de la mochila."
+
+msgid "还没有制作请求。请在终端选择物品。"
+msgstr "No hay solicitudes. Elige un objeto en el terminal."
+
+msgid "元素微粒将在开工前核对。"
+msgstr "Se comprobarán las partículas elementales antes de empezar."
+
+msgid "缺少 {count}"
+msgstr "Faltan {count}"
+
+msgid "开工前核对"
+msgstr "Verificar al iniciar"
+
+msgid "没有可用的建筑、空位或原料，已保留请求。"
+msgstr "No hay edificios, espacios o materiales disponibles. La solicitud sigue en cola."
+
+msgid "生产计划"
+msgstr "Plan de producción"
+
+msgid "软木"
+msgstr "Madera blanda"
+
+msgid "硬木"
+msgstr "Madera dura"
+
+msgid "尘石"
+msgstr "Piedra de polvo"
+
+msgid "坚岩"
+msgstr "Roca dura"
+
+msgid "破损的兽皮"
+msgstr "Piel dañada"
+
+msgid "完整的兽皮"
+msgstr "Piel intacta"
+
+msgid "星质原液"
+msgstr "Esencia estelar"
+
+msgid "细密软绒"
+msgstr "Vellón fino"
+
+msgid "斑斓飞羽"
+msgstr "Pluma colorida"
+
+msgid "幽光鳞片"
+msgstr "Escama luminosa"
+
+msgid "移形软壳"
+msgstr "Caparazón cambiante"
+
+msgid "苔覆土壤"
+msgstr "Tierra musgosa"
+
+msgid "磨损部件"
+msgstr "Pieza desgastada"
+
+msgid "顺滑凝脂"
+msgstr "Grasa suave"
+
+msgid "兽灵之角"
+msgstr "Cuerno espiritual"
+
+msgid "锋锐利喙"
+msgstr "Pico afilado"
+
+msgid "鳞光薄膜"
+msgstr "Membrana irisada"
+
+msgid "遗落旧蜕"
+msgstr "Muda abandonada"
+
+msgid "本质之砂"
+msgstr "Arena esencial"
+
+msgid "凝形晶核"
+msgstr "Núcleo de cristal"
+
+msgid "密文轮盘"
+msgstr "Disco cifrado"
+
+msgid "元素凝质"
+msgstr "Condensado elemental"
+
+msgid "空脉叶片"
+msgstr "Hoja hueca"
+
+msgid "恒定核心"
+msgstr "Núcleo estable"
+
+msgid "风铜矿"
+msgstr "Mineral de cobre eólico"
+
+msgid "闪锡矿"
+msgstr "Mineral de estaño brillante"
+
+msgid "镜铁矿"
+msgstr "Mineral de hierro espejo"
+
+msgid "苍火黄矿"
+msgstr "Mineral de fuego azul"
+
+msgid "空铁矿"
+msgstr "Mineral de hierro del vacío"
+
+msgid "闪硝矿"
+msgstr "Salitre brillante"
+
+msgid "焰光石原石"
+msgstr "Piedra ígnea en bruto"
+
+msgid "白银"
+msgstr "Plata"
+
+msgid "月麻"
+msgstr "Cáñamo lunar"
+
+msgid "云棉"
+msgstr "Algodón de nube"
+
+msgid "红果"
+msgstr "Fruta roja"
+
+msgid "清月果"
+msgstr "Fruta lunar"
+
+msgid "苦阳果"
+msgstr "Fruta solar amarga"
+
+msgid "桃荔子"
+msgstr "Lichi melocotón"
+
+msgid "汁石"
+msgstr "Piedra de savia"
+
+msgid "斑红菇"
+msgstr "Seta moteada"
+
+msgid "鹰咬豆"
+msgstr "Frijol de halcón"
+
+msgid "曼德龙草"
+msgstr "Mandragón"
+
+msgid "水霖花"
+msgstr "Lirio de lluvia"
+
+msgid "余烬菇"
+msgstr "Seta de ascuas"
+
+msgid "空之莲"
+msgstr "Loto celeste"
+
+msgid "霜狼茅"
+msgstr "Hierba de lobo glacial"
+
+msgid "震雷果"
+msgstr "Fruta del trueno"
+
+msgid "喵须草"
+msgstr "Bigotes de gato"
+
+msgid "夜明菇"
+msgstr "Seta noctilucente"
+
+msgid "薰影草"
+msgstr "Hierba sombría"
+
+msgid "新鲜的兽肉"
+msgstr "Carne fresca"
+
+msgid "新鲜的禽肉"
+msgstr "Carne de ave fresca"
+
+msgid "新鲜的蛋"
+msgstr "Huevo fresco"
+
+msgid "醇厚的奶"
+msgstr "Leche cremosa"
+
+msgid "因子果树种子"
+msgstr "Semilla de árbol de factores"
+
+msgid "星语果树种子"
+msgstr "Semilla de árbol estelar"
+
+msgid "源脉果树种子"
+msgstr "Semilla de árbol de origen"
+
+msgid "细碎的星结之辉"
+msgstr "Fragmento de vínculo estelar"
+
+msgid "金露花"
+msgstr "Flor de rocío dorado"
+
+msgid "岚灵花"
+msgstr "Flor de vendaval"
+
+msgid "飞燕花"
+msgstr "Flor de golondrina"
+
+msgid "加杜莲"
+msgstr "Loto de Kadu"
+
+msgid "纤维"
+msgstr "Fibra"
+
+msgid "黄玉"
+msgstr "Topacio"
+
+msgid "蓝晶"
+msgstr "Cristal azul"
+
+msgid "白糖"
+msgstr "Azúcar"
+
+msgid "蜜汁"
+msgstr "Miel"
+
+msgid "金麦"
+msgstr "Trigo dorado"
+
+msgid "新月薯"
+msgstr "Patata lunar"
+
+msgid "丰盈玉米"
+msgstr "Maíz abundante"
+
+msgid "脆心红萝"
+msgstr "Rábano crujiente"
+
+msgid "红茄"
+msgstr "Tomate"
+
+msgid "糖心包菜"
+msgstr "Repollo dulce"
+
+msgid "狼椒"
+msgstr "Chile de lobo"
+
+msgid "水灵瓜"
+msgstr "Melón jugoso"
+
+msgid "金沙南瓜"
+msgstr "Calabaza dorada"
+
+msgid "派派"
+msgstr "Paipai"
+
+msgid "雾荧蕈"
+msgstr "Hongo de niebla"
+
+msgid "赤化汁石"
+msgstr "Piedra de savia roja"
+
+msgid "晶幽莓"
+msgstr "Baya de cristal"
+
+msgid "皮质藏宝图"
+msgstr "Mapa del tesoro de cuero"
+
+msgid "水生仙人掌"
+msgstr "Cactus acuático"
+
+msgid "鱼尾拖鞋"
+msgstr "Zapatillas de cola de pez"
+
+msgid "手工陶俑"
+msgstr "Figura de arcilla"
+
+msgid "半个汁石壳"
+msgstr "Media cáscara de piedra de savia"
+
+msgid "普通的星结卡"
+msgstr "Carta estelar común"
+
+msgid "奇特的星结卡"
+msgstr "Carta estelar peculiar"
+
+msgid "精美的星结卡"
+msgstr "Carta estelar exquisita"
+
+msgid "追忆的丝绪"
+msgstr "Hilo de recuerdos"
+
+msgid "玻璃镜片"
+msgstr "Lente de cristal"
+
+msgid "「孢子快跑解毒瓶」"
+msgstr "Antídoto de las esporas"
+
+msgid "黏黏球弹"
+msgstr "Bola adhesiva"
+
+msgid "夏露露村祭祀武器"
+msgstr "Arma ritual de Shalulu"
+
+msgid "夏露露村仪式篝火"
+msgstr "Hoguera ritual de Shalulu"
+
+msgid "世界树圣楔"
+msgstr "Cuña del Árbol del Mundo"
+
+msgid "玛姆浆果"
+msgstr "Baya mam"
+
+msgid "星引树木材"
+msgstr "Madera estelar"
+
+msgid "焰羽树树叶"
+msgstr "Hoja de pluma ígnea"
+
+msgid "纯净水晶"
+msgstr "Cristal puro"
+
+msgid "红茄烘蛋"
+msgstr "Tortilla de tomate"
+
+msgid "强效的曼德龙草"
+msgstr "Mandragón potente"
+
+msgid "强效的水霖花"
+msgstr "Lirio de lluvia potente"
+
+msgid "强效的余烬菇"
+msgstr "Seta de ascuas potente"
+
+msgid "强效的空之莲"
+msgstr "Loto celeste potente"
+
+msgid "强效的霜狼茅"
+msgstr "Hierba de lobo glacial potente"
+
+msgid "强效的震雷果"
+msgstr "Fruta del trueno potente"
+
+msgid "强效的喵须草"
+msgstr "Bigotes de gato potente"
+
+msgid "强效的夜明菇"
+msgstr "Seta noctilucente potente"
+
+msgid "强效的薰影草"
+msgstr "Hierba sombría potente"
+
+msgid "耀目的金麦"
+msgstr "Trigo dorado radiante"
+
+msgid "耀目的新月薯"
+msgstr "Patata lunar radiante"
+
+msgid "耀目的丰盈玉米"
+msgstr "Maíz abundante radiante"
+
+msgid "耀目的脆心红萝"
+msgstr "Rábano crujiente radiante"
+
+msgid "耀目的红茄"
+msgstr "Tomate radiante"
+
+msgid "耀目的糖心包菜"
+msgstr "Repollo dulce radiante"
+
+msgid "耀目的狼椒"
+msgstr "Chile de lobo radiante"
+
+msgid "耀目的水灵瓜"
+msgstr "Melón jugoso radiante"
+
+msgid "耀目的金沙南瓜"
+msgstr "Calabaza dorada radiante"
+
+msgid "耀目的派派"
+msgstr "Paipai radiante"

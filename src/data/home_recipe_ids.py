@@ -1,4 +1,4 @@
-"""Stable production queue keys shared by the asset extractor and runtime."""
+"""Stable recipe keys shared by the asset extractor and runtime."""
 
 RECIPE_IDS = {
     "softwood_board": 302001,

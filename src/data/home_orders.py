@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.data.home_buildings import HOME_DIR, ITEM_DIR
-from src.data.home_recipes import RECIPES_BY_ID, HomeRecipe
+from src.data.home_recipes import RECIPES_BY_ID
 
 
 @dataclass(frozen=True, slots=True)
@@ -33,24 +33,16 @@ def _load():
 
 BACKPACK_ITEMS, ORDER_DEMANDS = _load()
 
-
-def _order_recipes() -> dict[int, HomeRecipe]:
-    """Follow guaranteed common-item outputs only. Currencies aren't backpack items."""
-    sources = defaultdict(list)
-    for recipe in RECIPES_BY_ID.values():
-        if len(recipe.products) == 1 and recipe.products[0].item.item_type == 3:
-            sources[recipe.products[0].item.item_id].append(recipe)
-    pending = set().union(*ORDER_DEMANDS.values())
-    recipes = {}
-    while pending:
-        item = pending.pop()
-        if item in recipes or item not in sources:
-            continue
-        (recipe,) = sources[item]
-        recipes[item] = recipe
-        for slot in recipe.ingredients:
-            pending.update(opt.item.item_id for opt in slot.options if opt.item.item_type == 3)
-    return recipes
-
-
-ORDER_RECIPES = _order_recipes()
+# A terminal selection identifies the actual backpack stack, including its grade.
+# Equipment, construction and currencies use different ID namespaces.
+ITEM_RECIPES = {
+    product.item.item_id: recipe
+    for recipe in RECIPES_BY_ID.values()
+    if recipe.buildings
+    for product in recipe.products
+    if product.item.item_type == 3 and product.item.item_id in BACKPACK_ITEMS
+}
+CRAFTS_BY_BUILDING = defaultdict(dict)
+for _recipe in ITEM_RECIPES.values():
+    for _building in _recipe.buildings:
+        CRAFTS_BY_BUILDING[_building][_recipe.recipe_id] = _recipe

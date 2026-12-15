@@ -1,4 +1,4 @@
-"""Keep order planning, queue policy and shared controls independently usable."""
+"""Keep the planner, inventory and game controls independent of Qt task entries."""
 
 import ast
 import unittest
@@ -25,8 +25,8 @@ class HomeDependencyTests(unittest.TestCase):
             forbidden = ["src.tasks", "src.gui"]
             if path.parent == HOME:
                 forbidden.append("src.home.orders")
-            if path != HOME / "queue.py":
-                forbidden.extend(("src.home.queue", "src.data.home_production_queue"))
+            if path.name in ("buildings.py", "production.py", "inventory.py", "workshop.py", "harvest.py"):
+                forbidden.extend(("src.home.scheduler", "src.home.terminal"))
             for name in imports(path):
                 with self.subTest(path=path.name, dependency=name):
                     self.assertFalse(any(name == prefix or name.startswith(prefix + ".") for prefix in forbidden))
@@ -34,9 +34,9 @@ class HomeDependencyTests(unittest.TestCase):
     def test_planning_needs_only_recipe_data_and_the_standard_library(self):
         import sys
 
-        for name in imports(HOME / "orders" / "planner.py"):
+        for name in imports(HOME / "planner.py"):
             self.assertTrue(name.startswith("src.data.home_") or name.split(".")[0] in sys.stdlib_module_names, name)
 
-    def test_editor_does_not_load_home_automation(self):
-        for name in imports(SRC / "gui" / "production_queue_editor.py"):
+    def test_item_browser_does_not_load_game_automation(self):
+        for name in imports(SRC / "gui" / "home_item_grid.py"):
             self.assertFalse(name.startswith(("src.home.", "src.tasks.")), name)
