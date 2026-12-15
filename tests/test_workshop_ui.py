@@ -321,9 +321,10 @@ class WorkshopUiTest(unittest.TestCase):
         self.page.manage_installed.click()
         self.wait(lambda: self.page.cards.count() == 1)
         self.page.resize(500, 700)
-        self.app.processEvents()
         viewport = self.page.viewport()
         assert viewport is not None
+        # Wrapping the header can defer the scroll area's resize to a second layout pass.
+        self.wait(lambda: self.page.view.width() == viewport.width())
         item = self.page.cards.itemAt(0)
         assert item is not None
         card = item.widget()
