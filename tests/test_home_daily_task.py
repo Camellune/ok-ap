@@ -6,10 +6,11 @@ import cv2
 import numpy as np
 from ok import TaskDisabledException, WaitFailedException
 from ok.feature.FeatureSet import FeatureSet
+from ok.task.TaskExecutor import TaskExecutor
 
 from src.config import config
 from src.data.feature_list import FeatureList
-from src.data.page import page_home, page_main
+from src.data.page import Page, page_home, page_home_farm_hut, page_home_seed_storage, page_main
 from src.home.harvest import claim_home
 from src.home.hatch import HatchClaimFailed
 from src.tasks.onetime.daily_task import DailyTask
@@ -55,12 +56,31 @@ class TestHomeDailyFlow(unittest.TestCase):
         self.home.run()
         self.assertEqual(self.steps.mock_calls, [call.claim(self.home), call.hatch(), call.ui_ensure(page_main)])
 
-    def test_incubation_replaces_claim_only_visit_before_shop(self):
-        self.home.config.update({"自动孵蛋": True, "自动买种子": True})
-        self.shop.run = self.steps.buy
+    def test_add_seeds_after_hatch_without_buying(self):
+        self.home.config["自动添加种子"] = True
+        self.home._add_seeds = self.steps.add_seeds
         self.home.run()
         self.assertEqual(
-            self.steps.mock_calls, [call.claim(self.home), call.incubate(), call.ui_ensure(page_main), call.buy()]
+            self.steps.mock_calls,
+            [call.claim(self.home), call.hatch(), call.ui_ensure(page_main), call.add_seeds()],
+        )
+
+    def test_seed_storage_timeout_never_clicks_add(self):
+        self.home.config["自动添加种子"] = True
+        self.home.wait_feature = Mock(side_effect=[True, WaitFailedException("storage")])
+        self.home.click = Mock()
+        with self.assertRaises(WaitFailedException):
+            self.home.run()
+        self.home.click.assert_not_called()
+
+    def test_incubation_replaces_claim_only_visit_before_shop(self):
+        self.shop.run = self.steps.buy
+        self.home._add_seeds = self.steps.add_seeds
+        self.home.config.update({"自动孵蛋": True, "自动买种子": True, "自动添加种子": True})
+        self.home.run()
+        self.assertEqual(
+            self.steps.mock_calls,
+            [call.claim(self.home), call.incubate(), call.ui_ensure(page_main), call.buy(), call.add_seeds()],
         )
 
     def test_missing_incubator_does_not_silently_fall_back_to_collection(self):
@@ -238,6 +258,44 @@ class TestHomeHarvest(unittest.TestCase):
         task.sleep = Mock()
         claim_home(task)
         return task
+
+    def test_add_seeds_retries_each_entry_until_the_next_page_appears(self):
+        hut = _imread(SCREENSHOTS / "home_seed_manage.png")
+        storage = _imread(SCREENSHOTS / "home_seed_storage.png")
+        executor = Mock(feature_set=self.templates, wait_until_settle_time=0)
+        executor.method.height, executor.method.width = self.home.shape[:2]
+        executor.device_manager.supported_ratio = 16 / 9
+        executor.exit_event.is_set.return_value = False
+        executor.frame = self.home
+        frames = iter([self.home, hut, hut, storage])
+
+        def next_frame():
+            executor.frame = next(frames)
+            return executor.frame
+
+        executor.next_frame.side_effect = next_frame
+        executor.wait_condition.side_effect = lambda *args, **kwargs: TaskExecutor.wait_condition(
+            executor, *args, **kwargs
+        )
+        task = HomeDailyTask(executor, Mock())
+        task.ui_ensure = Mock(return_value=True)
+        task.click_box = Mock()
+        actions = Mock()
+        task.click = actions.click
+        task.sleep = actions.sleep
+        actions.sleep.side_effect = lambda _: self.assertIs(executor.frame, storage)
+        task._add_seeds()
+        self.assertEqual(actions.mock_calls, [call.sleep(1), call.click(0.884, 0.896, after_sleep=1)])
+        self.assertEqual(
+            [c.args[0].name for c in task.click_box.call_args_list],
+            [FeatureList.home_farm_hut] * 2 + [FeatureList.home_seed_manage] * 2,
+        )
+        task.ui_ensure.assert_called_once_with(page_home)
+
+    def test_seed_storage_returns_through_farm_hut(self):
+        Page.init_connection(page_main)
+        self.assertIs(page_home_seed_storage.parent, page_home_farm_hut)
+        self.assertIs(page_home_farm_hut.parent, page_home)
 
     def test_claim_leaves_building_list_once_before_opening_home(self):
         grid = _imread(SCREENSHOTS / "home_buildings_idle.png")

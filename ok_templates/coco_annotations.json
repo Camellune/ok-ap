@@ -527,6 +527,18 @@
       "file_name": "home_recipes_workshop_adventure_active.png",
       "width": 1920,
       "height": 1080
+    },
+    {
+      "id": 95,
+      "file_name": "home_seed_manage.png",
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "id": 96,
+      "file_name": "home_seed_storage.png",
+      "width": 1920,
+      "height": 1080
     }
   ],
   "annotations": [
@@ -1621,6 +1633,45 @@
       ],
       "area": 1640,
       "iscrowd": 0
+    },
+    {
+      "id": 217,
+      "image_id": 63,
+      "category_id": 217,
+      "bbox": [
+        1266,
+        934,
+        49,
+        56
+      ],
+      "area": 2744,
+      "iscrowd": 0
+    },
+    {
+      "id": 218,
+      "image_id": 95,
+      "category_id": 218,
+      "bbox": [
+        1556,
+        931,
+        52,
+        60
+      ],
+      "area": 3120,
+      "iscrowd": 0
+    },
+    {
+      "id": 219,
+      "image_id": 96,
+      "category_id": 219,
+      "bbox": [
+        1291,
+        277,
+        104,
+        35
+      ],
+      "area": 3640,
+      "iscrowd": 0
     }
   ],
   "categories": [
@@ -2036,6 +2087,21 @@
     {
       "id": 216,
       "name": "home_recipe_tab_adventure_active",
+      "supercategory": ""
+    },
+    {
+      "id": 217,
+      "name": "home_farm_hut",
+      "supercategory": ""
+    },
+    {
+      "id": 218,
+      "name": "home_seed_manage",
+      "supercategory": ""
+    },
+    {
+      "id": 219,
+      "name": "home_seed_storage",
       "supercategory": ""
     }
   ]
