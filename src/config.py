@@ -221,6 +221,7 @@ config: AppConfig = {
         ["src.gui.patrol_tab", "PatrolTab"],
         ["src.gui.workshop_tab", "WorkshopTab"],
         ["src.gui.account_config_tab", "AccountConfigTab"],
+        ["src.gui.daily_config_tab", "DailyConfigTab"],
     ],
     "trigger_tasks": [  # 不断执行的触发式任务
         ["src.tasks.trigger.auto_flash_defense_task", "AutoFlashDefenseTask"],
