@@ -103,7 +103,7 @@ class TestHomeDailyFlow(unittest.TestCase):
             ("first", "HomeIncubateTask"): {"孵化带特殊标志的蛋": "true"},
             ("second", "HomeDailyTask"): {"自动孵蛋": True},
         }
-        with patch("src.core.account_override_mixin.get_account_task_overrides") as lookup:
+        with patch("src.account.override_mixin.get_account_task_overrides") as lookup:
             lookup.side_effect = lambda account, name, **kwargs: overrides.get((account, name))
             for daily.current_user in ("first", "second", "third"):
                 daily.home_daily.run()
@@ -151,7 +151,7 @@ class TestHomeDailyFlow(unittest.TestCase):
             ("first", "SeedShopTask"): {"红茄种子": "false", "派派种子": True},
             ("second", "HomeDailyTask"): {"自动买种子": True},
         }
-        with patch("src.core.account_override_mixin.get_account_task_overrides") as lookup:
+        with patch("src.account.override_mixin.get_account_task_overrides") as lookup:
             lookup.side_effect = lambda account, name, **kwargs: overrides.get((account, name))
             for user in ("first", "second", "third"):
                 daily.current_user = user

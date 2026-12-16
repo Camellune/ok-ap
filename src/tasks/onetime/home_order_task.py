@@ -4,7 +4,7 @@ from src.home.orders.board import OrderBoard
 from src.home.scheduler import TerminalRunner
 from src.home.terminal import terminal_store
 from src.icons import Icons
-from src.tasks.account.session import home_session
+from src.tasks.account_session import home_session
 
 
 class HomeOrderTask(BaseGameTask):

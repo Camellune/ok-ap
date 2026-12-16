@@ -1,16 +1,13 @@
-"""Select and confirm a login before exposing that account to the daily runner."""
+"""日常任务的多账户配置与逐账号执行流程。"""
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING
 
-from src.data.feature_list import FeatureList
-from src.image.frame_processes import make_hsv_isolator
-from src.image.hsv_config import HSVRange
-from src.tasks.account.account_scope_store import parse_account_list_text, resolve_account_id
-from src.tasks.account.context import AccountScope
-from src.tasks.account.session import switching_accounts
+from src.account.context import AccountScope
+from src.account.login import login_account
+from src.account.store import parse_account_list_text, resolve_account_id
+from src.tasks.account_session import switching_accounts
 
 if TYPE_CHECKING:
     from src.core.base_game_task import BaseGameTask
@@ -54,7 +51,7 @@ class AccountMixin(BaseGameTask):
     def resolve_account_id(self, username: str) -> str:
         """返回账号的稳定唯一标识（``acc_xxxxxxxxxxxx``）。
 
-        走 ``account_scope_store`` 的注册表，账号名不变则 ID 跨会话不变；
+        通过账号注册表保持同名账号的 ID 跨会话不变。
         需要自定义 ID 规则时可重写本方法。
         """
         return resolve_account_id(username, create_if_missing=True) or username
@@ -70,44 +67,8 @@ class AccountMixin(BaseGameTask):
         return list(accounts.values())
 
     def login_flow(self, username: str) -> bool:
-        """Select exactly one literal account. A main-screen check alone cannot prove a switch."""
-        switch = self.find_one(FeatureList.account_switch) if self.find_one(FeatureList.login_in) else None
-        if not switch:
-            logout = self.find_one(FeatureList.login_out, mask_function=make_hsv_isolator(HSVRange.WHITE))
-            if not logout:
-                self.log_info(self.tr("请返回游戏登录页，等待切换账号。"), notify=True)
-                logout = self.wait_feature(feature=FeatureList.login_out, time_out=120)
-            if not logout or not self.active_and_send_mouse_delta(0, 0, activate=True, only_activate=True):
-                return False
-            self.click_at_box(logout)
-            if not self.wait_click_feature(
-                feature=FeatureList.confirm_button_2,
-                settle_time=1,
-                box=self.box_of_screen(0.5756, 0.6126, 0.5932, 0.6420),
-            ):
-                return False
-            switch = self.wait_feature(feature=FeatureList.account_switch)
-        if not switch:
-            return False
-        self.click_at_box(switch)
-        pattern = re.escape(username)
-        if re.fullmatch(r"1[0-9]{10}", username):
-            pattern += rf"|{username[:3]}[*＊]{{4}}{username[-4:]}"
-        identity = re.compile(rf"^\s*(?:{pattern})\s*$")
-        matches = self.wait_ocr(
-            match=identity,
-            box=self.box_of_screen(0.3702, 0.5390, 0.604, 0.7178),
-        )
-        if not matches or len(matches) != 1:
-            return False
-        self.click_at_box(matches[0])
-        if not (login := self.wait_feature(feature=FeatureList.login_in)):
-            return False
-        selected = self.wait_ocr(match=identity, box=self.box_of_screen(0.399, 0.431, 0.605, 0.522))
-        if not selected or len(selected) != 1:
-            return False
-        self.click_at_box(login)
-        return True
+        """允许宿主任务替换登录方式，成功后再开始本轮。"""
+        return login_account(self, username)
 
     def iter_multi_account_context(
         self,

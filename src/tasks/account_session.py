@@ -2,9 +2,9 @@
 
 from contextlib import contextmanager, nullcontext
 
+from src.account.store import account_key, load_overrides
 from src.home.terminal import terminal_store
 from src.super_queue.store import RuntimeStore
-from src.tasks.account.account_scope_store import account_key, load_overrides
 
 
 def resolve_ledger_accounts(ledger):

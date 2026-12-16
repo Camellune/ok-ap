@@ -7,8 +7,8 @@ from typing import Literal, TypedDict, overload
 import numpy as np
 from ok import BaseTask, CannotFindException, TaskDisabledException, TriggerTask, WaitFailedException
 
+from src.account.override_mixin import AccountOverrideMixin
 from src.config import config as app_config
-from src.core.account_override_mixin import AccountOverrideMixin
 from src.core.base_mixin.framework_override_mixin import FrameworkOverrideMixin
 from src.core.base_mixin.map_mixin import MapMixin
 from src.core.base_mixin.runtime_mixin import RuntimeMixin

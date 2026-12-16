@@ -15,6 +15,7 @@ from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import QApplication
 
+from src.account import store as accounts
 from src.config import config
 from src.core.base_game_task import BaseGameTask
 from src.data.home_orders import FOOD_PRIORITIES, ITEM_RECIPES
@@ -28,8 +29,7 @@ from src.route.navigation import RoutePathBlocked
 from src.super_queue.model import PRODUCTION, Member, Plan, Schedule
 from src.super_queue.scheduler import Defer, Done, Entry, Scheduler, State, Yield
 from src.super_queue.store import RuntimeStore, legacy_plans, load_plan, save_plan
-from src.tasks.account import account_scope_store as accounts
-from src.tasks.account.session import home_session, switching_accounts
+from src.tasks.account_session import home_session, switching_accounts
 from src.tasks.daily.daily_task_runner import DailyTaskRunner
 from src.tasks.onetime.daily_task import DailyTask
 from src.tasks.onetime.home_daily_task import HomeDailyTask
@@ -87,8 +87,8 @@ class HostCase(QueueFixture):
         daily.home_daily.run = Mock()
         daily.screenshot = Mock()
         with (
-            patch("src.tasks.account.session.RuntimeStore", return_value=self.runtime),
-            patch("src.tasks.account.session.terminal_store", self.home),
+            patch("src.tasks.account_session.RuntimeStore", return_value=self.runtime),
+            patch("src.tasks.account_session.terminal_store", self.home),
         ):
             with self.home.edit() as state:
                 state.request(ITEM, 1)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from src.tasks.account.context import AccountScope
+from src.account.context import AccountScope
 
 
 class DailyFeature:

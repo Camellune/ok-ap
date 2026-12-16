@@ -25,6 +25,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/core/gathering.py` | 自动收集和路线收集共用的 F 提示定位、选中行图标与名称检查 |
 | `src/core/user_data.py` | 角色模板、战斗方案、路线及其调度配置、路线方案、账号覆盖、按键映射和日常汇总的持久化路径 |
 | `src/core/local_meta.py` | 路线与战斗方案共用的静态名称读取、临时 Python 包加载和清理 |
+| `src/account/` | `store.py` 管理账号注册表与配置覆盖，`context.py` 生成账号快照，`override_mixin.py` 将快照绑定到当前执行的任务，`login.py` 负责游戏登录页的账号切换和核对 |
 | `src/char/` | 角色身份、专属动作 `BaseChar.do_perform()` 和切入条件 |
 | `src/combat/` | `meta.py` 提供默认战斗方案，`registry.py` 管理本地方案、选择与元数据校验。`Combat` 校验实机队伍，管理战斗生命周期和切人。`CombatState` 保存全队状态，`BaseScheduler` 定义调度接口，`DefaultScheduler` 决定默认行动和轮换，`TeamManager` 与 `CharFactory` 识别和实例化队员 |
 | `src/image/team_portraits.py` | 客户区队伍槽位、出战标记和角色头像提取与匹配 |
@@ -44,7 +45,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/tasks/trigger/` | 触发式任务 |
 | `src/tasks/test/` | 调试/测试任务 |
 | `src/tasks/daily/` | 多步骤任务的编排（四态统计、失败标记、分账号轮次、汇总报告） |
-| `src/tasks/account/` | 账号注册表、执行时配置快照、切号与终端的互斥校验。框架任务的上下文绑定见 `src/core/account_override_mixin.py` |
+| `src/tasks/account_session.py` | 协调独立任务和超级队列的运行锁、切号前的待办检查、家园终端归属与切号后核对 |
 | `src/gui/` | 按键映射设置、账号配置、角色管理、战斗方案、家园终端、路线管理和创意工坊页。工坊的网络请求、打包和安装由后台线程处理，界面线程更新控件 |
 | `src/workshop/` | [创意工坊](../workshop.md)的包校验、地图预览、HTTP 客户端与发布签名验证、安装事务、回退和运行时信任记录 |
 | `src/patches/` | 启动补丁。**是对框架内部实现的猴子补丁，升级 ok-script 前必须逐个复核** |
@@ -795,7 +796,14 @@ OpenCV 定位单个清晰图标，在同一位置核对蓝紫主体、粉耳和�
 `account_key` 将已登记的账号名解析为稳定 ID，未登记的本机标签按原值处理。账号列表与注册表分开保存，
 删减列表不回收 ID。注册和修改覆盖时用进程内锁和 `QLockFile` 保护读取、合并和原子写入。
 换绑终端时同时核对当前账号和已保存规则的归属，多个标识指向同一账号时拒绝合并。
-`AccountScope` 在单账号成员开始或每次选定登录账号时读取一次覆盖表。多账号轮次从共同的任务配置和行参数出发，
+
+`src/account/` 不依赖任务入口、家园、超级队列或 GUI。日常的 `AccountMixin` 在
+`switching_accounts` 保护下执行各轮，切号前先写入终端待核对标记。默认的 `login_flow`
+调用 `login_account(task, username)`，只有账号列表和选中栏都唯一匹配时才点击登录并返回成功。
+核对失败时停止后续轮次，保留终端待核对标记。
+
+`AccountScope` 在单账号成员开始或每次登录核对成功后读取一次覆盖表。配置优先级从高到低为
+队列行参数、账号覆盖、任务配置、默认值。多账号轮次从共同的任务配置和行参数出发，
 不继承方案账号或上一轮的覆盖。账号覆盖不能改写登录模式、账号列表和全局控制项。
 `use_account` 用 `ContextVar` 将配置视图绑定到执行中的任务，结束、异常、取消或让位都恢复上层视图。
 框架持有的配置对象和 GUI 线程始终保留原值。嵌套任务通过 `DailyFeature` 复用同一个账号快照，

@@ -5,10 +5,10 @@ from contextlib import contextmanager
 from copy import deepcopy
 from hashlib import sha256
 
-from src.core.account_override_mixin import AccountOverrideMixin
+from src.account.context import AccountScope
+from src.account.override_mixin import AccountOverrideMixin
 from src.super_queue.model import digest
 from src.super_queue.scheduler import Defer, Done, Yield
-from src.tasks.account.context import AccountScope
 
 
 class ReviewRequired(RuntimeError):

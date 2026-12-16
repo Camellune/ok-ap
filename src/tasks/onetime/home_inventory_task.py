@@ -3,7 +3,7 @@
 from src.core.base_game_task import BaseGameTask
 from src.home.scheduler import TerminalRunner
 from src.icons import Icons
-from src.tasks.account.session import home_session
+from src.tasks.account_session import home_session
 
 
 class HomeInventoryTask(BaseGameTask):

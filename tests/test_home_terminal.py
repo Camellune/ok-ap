@@ -478,7 +478,7 @@ class RunnerTests(unittest.TestCase):
         self.store = TerminalStore(Path(temp.name) / "state.json")
         self.task = Mock(config={}, tr=str)
         self.enterContext(
-            patch("src.tasks.account.session.RuntimeStore", return_value=RuntimeStore(Path(temp.name) / "runtime.json"))
+            patch("src.tasks.account_session.RuntimeStore", return_value=RuntimeStore(Path(temp.name) / "runtime.json"))
         )
         self.task.loop.side_effect = lambda *a, **k: range(100)
         self.task.active_time.return_value = 1.0
@@ -973,7 +973,7 @@ class TerminalGuiTests(unittest.TestCase):
         with (
             patch.object(production, "ensure_main") as ensure,
             patch("src.home.scheduler.claim_home") as collect,
-            patch("src.tasks.account.session.RuntimeStore", return_value=self.runtime),
+            patch("src.tasks.account_session.RuntimeStore", return_value=self.runtime),
         ):
             self.tab._launch(False)
             self.assertTrue(controller.is_task_pending(production))

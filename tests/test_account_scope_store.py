@@ -5,7 +5,8 @@ from pathlib import Path
 from types import MappingProxyType
 from unittest import mock
 
-from src.tasks.account import account_scope_store as store
+from src.account import store
+from src.account.context import AccountScope
 
 
 class TestAccountScopeStore(unittest.TestCase):
@@ -15,6 +16,8 @@ class TestAccountScopeStore(unittest.TestCase):
         self._patcher = mock.patch.object(store, "_STORE_PATH", self._store_path)
         self._patcher.start()
         self.enterContext(mock.patch.object(store, "_LEGACY_STORE_PATH", str(Path(self._tmpdir) / "old.json")))
+        self.enterContext(mock.patch.object(store, "_CACHE_MTIME", store._UNSET))
+        self.enterContext(mock.patch.object(store, "_CACHE_DATA", store._new_store()))
 
     def tearDown(self):
         self._patcher.stop()
@@ -72,6 +75,44 @@ class TestAccountScopeStore(unittest.TestCase):
 
     def test_resolve_account_id_not_found(self):
         self.assertEqual(store.resolve_account_id("nonexistent"), "")
+
+    def test_login_snapshot_checks_identity_even_when_overrides_are_disabled(self):
+        uid = store.resolve_account_id("first", create_if_missing=True)
+        store.set_account_task_overrides(uid, "Task", {"count": 4})
+        with self.assertRaisesRegex(ValueError, "identity changed"):
+            AccountScope.load(uid, username="second", independent=False)
+        scope = AccountScope.load(uid, username="first", independent=False)
+        self.assertEqual((scope.account_id, scope.username), (uid, "first"))
+        self.assertIsNone(scope.lookup)
+
+    def test_account_cannot_change_which_login_or_global_controls_are_used(self):
+        class Task:
+            default_config = {
+                "多账户模式": True,
+                "多账户独立配置": True,
+                "账号列表": "first",
+                "生成汇总文件": False,
+                "_private": False,
+                "count": 1,
+            }
+            account_config_blacklist = {"生成汇总文件"}
+            config = {"count": 2}
+
+        store.set_account_task_overrides(
+            "first",
+            "Task",
+            {
+                "多账户模式": False,
+                "多账户独立配置": False,
+                "账号列表": "second",
+                "生成汇总文件": True,
+                "_private": True,
+                "unknown": True,
+                "count": "3",
+            },
+        )
+        scope = AccountScope.load("first")
+        self.assertEqual(scope.config_for(Task()), {**Task.default_config, "count": 3})
 
     def test_set_and_get_task_overrides(self):
         store.sync_account_list_text("user1")

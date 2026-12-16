@@ -4,7 +4,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import dataclass
 
-from src.tasks.account.account_scope_store import account_key, load_overrides
+from src.account.store import account_key, load_overrides
 
 # These control which account is selected. A selected account cannot redefine them.
 ACCOUNT_CONTROLS = frozenset({"账号列表", "多账户模式", "多账户独立配置"})

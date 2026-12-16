@@ -4,8 +4,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from types import MappingProxyType
 
-from src.tasks.account.account_scope_store import get_account_task_overrides
-from src.tasks.account.context import AccountScope, coerce_value
+from src.account.context import AccountScope, coerce_value
+from src.account.store import get_account_task_overrides
 
 # A nested DailyFeature can read the parent while using its own task settings.
 # ContextVar tokens also restore the outer frame after exceptions and cancellation.

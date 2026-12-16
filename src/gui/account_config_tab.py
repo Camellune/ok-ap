@@ -13,15 +13,15 @@ from ok.ui.qt.settings.config_section import ConfigSection
 from ok.ui.qt.widget.CustomTab import CustomTab
 from PySide6.QtWidgets import QHBoxLayout, QTextEdit, QVBoxLayout, QWidget
 
-from src.core.base_game_task import TaskConfigValue
-from src.tasks.account.account_scope_store import (
+from src.account.context import ACCOUNT_CONTROLS, coerce_value
+from src.account.store import (
     AccountOverridesStore,
     load_overrides,
     parse_account_list_text,
     sync_account_list_text,
     update_overrides,
 )
-from src.tasks.account.context import ACCOUNT_CONTROLS, coerce_value
+from src.core.base_game_task import TaskConfigValue
 
 _EDITOR_CARD_CACHE_MAX = 16
 
