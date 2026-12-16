@@ -11,6 +11,7 @@ import numpy as np
 from cv2.typing import MatLike
 
 from src.data.home_buildings import ITEM_DIR
+from src.data.home_forging import EQUIPMENT_TARGETS
 from src.data.home_orders import BACKPACK_ITEMS
 from src.image.home_items import color_error, item_score, item_template, item_texture, reference_frame
 
@@ -28,6 +29,8 @@ RARITY_BGR = np.array([(173, 159, 134), (129, 210, 38), (255, 170, 52), (255, 81
 EQUIP_VIEWPORT_BOTTOM = 865
 EQUIP_ICON_SIDE = 94
 EQUIP_MATCH_THRESHOLD = 0.43
+EQUIP_STRONG_MATCH = 0.60
+EQUIP_MATCH_MARGIN = 0.03
 EQUIP_BADGE_RETRY_FLOOR = 0.22
 EQUIP_OVERLAP_BADGE_THRESHOLD = 14.0
 EQUIP_OVERLAP_PATCH_THRESHOLD = 24.0
@@ -241,6 +244,14 @@ def equip_cell_score(frame: MatLike, x: int, y: int, icon: str) -> float:
     return score_full
 
 
+@cache
+def _equip_rivals(icon: str) -> tuple[str, ...]:
+    slots = {t.slot for t in EQUIPMENT_TARGETS.values() if t.item.icon == icon}
+    return tuple(
+        t.item.icon for t in EQUIPMENT_TARGETS.values() if t.slot in slots and t.item.icon and t.item.icon != icon
+    )
+
+
 def match_equip_cells(
     frame: MatLike,
     icon: str,
@@ -253,8 +264,16 @@ def match_equip_cells(
     hits: list[tuple[int, int]] = []
     for y in resolved_rows:
         for x in _equip_row_columns(ref, y):
-            if equip_cell_score(ref, x, y, icon) >= EQUIP_MATCH_THRESHOLD:
-                hits.append((x, y))
+            score = equip_cell_score(ref, x, y, icon)
+            if score < EQUIP_MATCH_THRESHOLD:
+                continue
+            # Resampling and worn-item badges can lift a similar silhouette above
+            # the cutoff. Only borderline hits need the slower same-slot comparison.
+            if score < EQUIP_STRONG_MATCH and any(
+                equip_cell_score(ref, x, y, other) >= score - EQUIP_MATCH_MARGIN for other in _equip_rivals(icon)
+            ):
+                continue
+            hits.append((x, y))
     return hits
 
 

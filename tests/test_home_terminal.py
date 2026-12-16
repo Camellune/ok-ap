@@ -54,6 +54,7 @@ from src.image.home_recipes import product_grade
 from src.patches.cascade_dropdown_patch import GroupedDropDownEditor
 from src.super_queue.model import Member, Plan
 from src.super_queue.scheduler import Scheduler, State
+from src.super_queue.store import RuntimeStore
 from src.tasks.onetime.home_inventory_task import HomeInventoryTask, HomeProductionTask
 from src.tasks.onetime.home_order_task import HomeOrderTask
 from src.tasks.queue_members import MemberSession
@@ -743,12 +744,14 @@ class RunnerTests(unittest.TestCase):
             additional: int | None = None,
             baseline: int | None = None,
             done: int = 0,
+            previous_count: int | None = None,
             on_progress: object = None,
         ) -> ForgeRunResult:
             assert callable(on_progress)
             cand = target_equip.candidates[0]
             if target_equip.item.item_id == CLOUD_RING:
                 self.assertEqual((additional, baseline, done), (2, 15, 0))
+                self.assertEqual(previous_count, 15)
                 res = ForgeRunResult(
                     equipment=target_equip,
                     target=17,
@@ -856,6 +859,8 @@ class TerminalGuiTests(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.store = TerminalStore(Path(temp.name) / "state.json")
+        self.runtime = RuntimeStore(Path(temp.name) / "runtime.json")
+        self.enterContext(patch("src.gui.home_terminal_tab.RuntimeStore", return_value=self.runtime))
         with self.store.edit() as state:
             state.snapshot({WOOD: 60})
         self.tab = HomeTerminalTab(self.store)
@@ -1083,8 +1088,9 @@ class TerminalGuiTests(unittest.TestCase):
         with self.store.edit() as state:
             state.stale = True
         self.tab._tick()
-        with patch.object(Dialog, "exec", return_value=True):
+        with patch.object(Dialog, "exec", return_value=True), patch.object(TerminalState, "preview") as preview:
             self.tab._plan_dialog(BOARD, 6, True)
+        preview.assert_not_called()
         self.assertTrue(controller.is_task_pending(task))
         self.queue_pending_task(controller)
         with (
@@ -1197,6 +1203,57 @@ class TerminalGuiTests(unittest.TestCase):
         found_group = {egrid.item(i).data(KEY) for i in range(egrid.count()) if not egrid.item(i).isHidden()}
         self.assertIn(GOLD_BLADE, found_group)
         self.assertTrue(all(EQUIPMENT_TARGETS_BY_ID[k].group_name == "金色武器" for k in found_group))
+
+    def test_equipment_edits_respect_active_production_and_recheck_after_dialog(self):
+        self.inventory_task()
+        with self.store.edit() as state:
+            state.request_equipment(CLOUD_RING, 2)
+        self.tab._tick(force=True)
+        self.tab._track_update(self.executor.onetime_tasks[1])
+        with patch.object(Dialog, "exec") as show:
+            self.tab._equip_dialog(CLOUD_RING)
+        show.assert_not_called()
+        self.tab._updating = None
+
+        def change_while_open():
+            with self.store.edit() as state:
+                state.request_equipment(CLOUD_RING, 20)
+            return True
+
+        with patch.object(Dialog, "exec", side_effect=change_while_open):
+            self.tab._equip_dialog(CLOUD_RING)
+        self.assertEqual(self.store.read().equip_requests[0].quantity, 20)
+        self.assertIn("运行记录已变化", self.tab.message.text())
+        self.tab._tick(force=True)
+        with self.runtime.claim(), patch.object(Dialog, "exec", return_value=True):
+            self.tab._equip_dialog(CLOUD_RING)
+        self.assertIn("请先停止", self.tab.message.text())
+
+    def test_unknown_forge_click_requires_explicit_review_before_relaunch(self):
+        _, controller = self.inventory_task()
+        production = self.executor.onetime_tasks[1]
+        with self.store.edit() as state:
+            state.request_equipment(CLOUD_RING, 3)
+            req = state.equip_requests[0]
+            req.status = ForgeStatus.UNCONFIRMED.value
+            req.baseline, req.current, req.checked, req.in_flight = 6, 7, True, 2
+            req.done = 1
+        self.tab._tick(force=True)
+        self.assertEqual(self.tab._equip_status(req)[0], ForgeStatus.UNCONFIRMED.value)
+        with patch.object(Dialog, "exec", return_value=False) as show:
+            self.tab._equip_dialog(CLOUD_RING)
+            show.assert_not_called()
+            self.tab._launch(False)
+            show.assert_called_once()
+        self.assertFalse(controller.is_task_pending(production))
+        self.assertEqual(self.store.read().equip_requests, [req])
+        with patch.object(Dialog, "exec", return_value=True):
+            self.tab._launch(False)
+        self.assertTrue(controller.is_task_pending(production))
+        saved = self.store.read().equip_requests[0]
+        self.assertFalse(saved.needs_review)
+        self.assertEqual((saved.in_flight, saved.baseline, saved.current, saved.done), (0, 6, 7, 1))
+        self.tab._stop()
 
     def test_equipment_order_edit_delete_details_and_cancel(self):
         self.tab.tabs.set_current("equipment")

@@ -300,7 +300,9 @@ class HomeTerminalTab(CustomTab):
             self.pages.setEnabled(False)
             self.refresh.setEnabled(False)
             return
-        if was_stopped and not stopped_error:
+        if was_production and was_stopped and any(r.needs_review for r in state.equip_requests):
+            self.message.setText(self.tr("请先在游戏中核对锻造队列，再点击「制作」确认。"))
+        elif was_stopped and not stopped_error:
             if was_production and not (state.pending or state.running or state.uncertain) and state.equip_requests:
                 self.message.setText(self.tr("已停止。未完成的装备请求已保留。"))
             else:
@@ -456,6 +458,8 @@ class HomeTerminalTab(CustomTab):
         return self.tr("元素微粒") if key == PARTICLES else self.names[key]
 
     def _equip_status(self, req: EquipRequest) -> tuple[str, str]:
+        if req.needs_review:
+            return self.tr("批次待核对"), "warning"
         if req.in_flight > 0 or req.status == "制作中":
             return self.tr("制作中"), "accent"
         if req.status in _DANGER_EQUIP_STATUSES:
@@ -560,8 +564,14 @@ class HomeTerminalTab(CustomTab):
                 self._equip_dialog(key)
 
     def _equip_dialog(self, key):
+        if isinstance(self._updating, HomeProductionTask):
+            self.message.setText(self.tr("请先停止正在运行的任务。"))
+            return
         target = EQUIPMENT_TARGETS_BY_ID[key]
         existing = next((r for r in self.state.equip_requests if r.item == key), None)
+        if existing and existing.needs_review:
+            self.message.setText(self.tr("请先在游戏中核对锻造队列，再点击「制作」确认。"))
+            return
         known = existing.current if (existing is not None and existing.checked) else self.state.equip_stock.get(key)
         initial_qty = existing.quantity if existing is not None else MIN_EQUIP_QUANTITY
         dialog = Dialog(
@@ -630,16 +640,27 @@ class HomeTerminalTab(CustomTab):
         QTimer.singleShot(0, dialog, focus)
         _restore_default_cursors(dialog)
         try:
-            if dialog.exec():
-                quantity = int(number.value())
-                with self.store.edit() as state:
-                    state.request_equipment(key, quantity)
-                self.tabs.set_current("details")
-                self._tick(force=True)
-            elif dialog.choice == "delete":
-                with self.store.edit() as state:
+            accepted = dialog.exec()
+            if not accepted and dialog.choice != "delete":
+                return
+            if isinstance(self._updating, HomeProductionTask):
+                self.message.setText(self.tr("请先停止正在运行的任务。"))
+                return
+            # The dialog can outlive a whole production run, including in another instance.
+            with RuntimeStore().claim(), self.store.edit() as state:
+                current = next((r for r in state.equip_requests if r.item == key), None)
+                if current != existing:
+                    self.message.setText(self.tr("运行记录已变化，请重新核对。"))
+                    return
+                if accepted:
+                    state.request_equipment(key, int(number.value()))
+                else:
                     state.remove_equipment_request(key)
-                self._tick(force=True)
+            if accepted:
+                self.tabs.set_current("details")
+            self._tick(force=True)
+        except BlockingIOError:
+            self.message.setText(self.tr("请先停止正在运行的任务。"))
         except (OSError, ValueError) as error:
             self.message.setText(str(error))
         finally:
@@ -777,12 +798,25 @@ class HomeTerminalTab(CustomTab):
     def _plan_dialog(self, key, quantity, kiln=False):
         state = self.state
         needs_refresh = not state.updated or state.stale or bool(state.uncertain or (state.running and not state.slots))
-        plan = state.preview(key, quantity, kiln=kiln)
-        production = plan.production
         title = self.tr("生产计划")
         description = f"{self.names[key]}  ×  {quantity:,}"
         dialog = Dialog(self, title, description, ok_text=self.tr("确认下单"), cancel_text=self.tr("取消"), width=650)
         dialog.add_button("back", self.tr("上一步"))
+        if needs_refresh:
+            dialog.body.addWidget(Label(self.tr("请先更新背包库存。"), "secondary"))
+            dialog.ok_button.setText(self.tr("更新背包库存"))
+            dialog.ok_button.setEnabled(not self._busy)
+            _restore_default_cursors(dialog)
+            accepted = dialog.exec()
+            dialog.deleteLater()
+            if accepted:
+                self._launch(True)
+                if self._updating:
+                    self._review_after_scan = key, quantity, kiln
+            return dialog.choice == "back"
+
+        plan = state.preview(key, quantity, kiln=kiln)
+        production = plan.production
         table = _table(self.tr("物品"), self.tr("使用库存"), self.tr("需制作"), self.tr("缺少"))
         for k in dict.fromkeys([*plan.missing, key, *production, *plan.used]):
             _row(
@@ -808,11 +842,7 @@ class HomeTerminalTab(CustomTab):
                     word_wrap=True,
                 )
             )
-        if needs_refresh:
-            dialog.body.addWidget(Label(self.tr("请先更新背包库存。"), "secondary"))
-            dialog.ok_button.setText(self.tr("更新背包库存"))
-            dialog.ok_button.setEnabled(not self._busy)
-        elif plan.missing:
+        if plan.missing:
             dialog.body.addWidget(Label(self.tr("原料不足，无法开始生产。"), "secondary"))
             dialog.ok_button.setEnabled(False)
         elif plan.used[PARTICLES]:
@@ -821,12 +851,7 @@ class HomeTerminalTab(CustomTab):
         accepted = dialog.exec()
         dialog.deleteLater()
         if accepted:
-            if needs_refresh:
-                self._launch(True)
-                if self._updating:
-                    self._review_after_scan = key, quantity, kiln
-            else:
-                self._submit(key, quantity, plan, kiln)
+            self._submit(key, quantity, plan, kiln)
         return dialog.choice == "back"
 
     def _submit(self, key, quantity, plan, kiln=False):
@@ -895,6 +920,34 @@ class HomeTerminalTab(CustomTab):
             return False
         return True
 
+    def _review_forge(self):
+        pending = [r for r in self.store.read().equip_requests if r.needs_review]
+        if not pending:
+            return True
+        dialog = Dialog(
+            self,
+            self.tr("批次待核对"),
+            self.tr("上次锻造未能确认开工。请核对游戏中的锻造队列，确认后将收取并重新盘点装备。")
+            + "\n"
+            + "、".join(self.equip_names[r.item] for r in pending),
+            ok_text=self.tr("已核对"),
+            cancel_text=self.tr("取消"),
+        )
+        try:
+            if not dialog.exec() or not self._ready():
+                return False
+            with RuntimeStore().claim(), self.store.edit() as state:
+                current = [r for r in state.equip_requests if r.needs_review]
+                if current != pending:
+                    self.message.setText(self.tr("运行记录已变化，请重新核对。"))
+                    return False
+                for entry in current:
+                    entry.status = ""
+                    entry.in_flight = 0
+            return True
+        finally:
+            dialog.deleteLater()
+
     def _launch(self, refresh):
         if self.executor is None:
             self.message.setText(self.tr("请先连接游戏窗口。"))
@@ -913,7 +966,7 @@ class HomeTerminalTab(CustomTab):
                 ):
                     self.message.setText(self.tr("请先停止正在运行的任务。"))
                     return
-            elif self._ready():
+            elif self._ready() and self._review_forge():
                 task.requested_store = self.store
             else:
                 return

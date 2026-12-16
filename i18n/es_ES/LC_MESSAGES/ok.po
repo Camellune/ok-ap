@@ -3959,3 +3959,12 @@ msgstr "El equipo cuenta las piezas nuevas sobre la base inicial. Haz doble clic
 
 msgid "还没有制作请求。请在道具或装备页选择目标。"
 msgstr "No hay solicitudes. Elige un objeto o pieza de equipo."
+
+msgid "请先在游戏中核对锻造队列，再点击「制作」确认。"
+msgstr "Comprueba la cola de forja en el juego y pulsa «Fabricar» para confirmar."
+
+msgid "上次锻造未能确认开工。请核对游戏中的锻造队列，确认后将收取并重新盘点装备。"
+msgstr "No se pudo confirmar si se inició el último lote. Comprueba la cola de forja en el juego. Al confirmar, se recogerá el equipo y se volverá a contar."
+
+msgid "已核对"
+msgstr "Ya lo comprobé"

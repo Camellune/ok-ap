@@ -297,7 +297,7 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
   滚动重叠按 ID 去重，同图的作物和食材按星级或品质条区分，两个相同图标的罗盘通过详情标题区分。
 - `HomeInventory(task).count_equipment(target)` 独立进入背包「装备」分类，
   仅打开目标装备所属的单个部位子页签（武器、上装、下装、头饰、手饰，无「全部」子页签），
-  用 `94×94` 双掩码仅匹配该目标装备单张图标，并按相邻页网格局部块最大差跳过滚动重叠行，
+  用 `94×94` 双掩码匹配目标图标，低置信度命中还要与同部位其他图标比对，并按相邻页网格局部块最大差跳过滚动重叠行，
   统计不可堆叠的同名装备总件数。
 - 看板每行最多四张。首次查看缺料的中高级订单时，按等级、数量和图标确定所需物品。普通订单只检查可提交状态。交单后先确认总数减少，再继续下一单。
 - `HomeOrderTask` 开始时调用 `claim_home(task)`。`BoardScan` 只返回缺料订单和提交数。需要补产、处理待办或检查补货规则时，共用这次收集并扫描一次背包。按能完成的整单预留已有物品，向家园终端请求净缺口。回看板时复核提交按钮，达到计划单数即停。
@@ -352,9 +352,10 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 （超级队列的 `TerminalRunner.advance()` 仅处理常规道具波次）。
 `ForgeRunner`（`src/home/forge.py`）先调用 `claim_home` 在家园主界面一键收取已完成建筑产物，
 再调用 `HomeInventory.count_equipment` 盘点背包对应部位子页签中的件数，
-锁定起始基准 `baseline`；
+锁定起始基准 `baseline`。之后按相邻两次盘点的正增量累计 `done`，
+持久化最近一次盘点数 `current`。
 新增入包量 `done` 已满请求数量 `quantity` 时直接完成并从 `equip_requests`
-移除（全程不进入建筑管理或锻造铺）；
+移除（全程不进入建筑管理或锻造铺）。
 未满时进入锻造铺核验空闲槽位稳定，按候选配方优先级
 （掉率降序、元素微粒消耗升序、难度升序）选择配方。
 `ForgePanel` 针对锻造铺 206 像素竖卡网格、左对齐难度胶囊、左多选一右固定的 4 格原料槽及数量控件防呆
@@ -362,8 +363,9 @@ uv run --locked python -m unittest discover -s tests -p "test_home*.py"
 每波按空闲槽位排产后先按半程预计耗时休眠，再在面板只读观察槽位完成态
 （适配奇波工作加速，绝不在锻造铺内点篮子领奖），
 本波全部就绪后立即退回 `page_home` 经 `claim_home` 一键收取并回背包对应部位重数，
-通过 `on_progress` 实时写回 `TerminalStore` 的 `equip_stock` 与 `equip_requests`（支持中途停止后续跑保留基准与进度），
-不做获得弹窗图标识别。
+通过 `on_progress` 实时写回 `TerminalStore` 的 `equip_stock` 与 `equip_requests`，不做获得弹窗图标识别。
+第一次收取前将常规库存标为过期。每批单独扫描与订单预留重叠的原料，按当前选料的可支配量限制开工数量。
+点击前先持久化「批次待核对」，确认空槽减少后才改为「制作中」。未确认的批次需在终端人工核对后续跑。
 
 配方和矿场预览图统一为 252×252 RGBA 无损 WebP。提取时启用 `exact=True`，
 并用 OpenCV 与源图逐像素比对，确保全透明像素的 RGB 也不会改变。

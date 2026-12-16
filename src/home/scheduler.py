@@ -16,7 +16,7 @@ from src.home.inventory import HomeInventory
 from src.home.planner import PARTICLES, Batch, plan_orders
 from src.home.production import ProductionPanel
 from src.home.reading import HomeReadError
-from src.home.terminal import MAX_QUANTITY, Slot, terminal_store
+from src.home.terminal import MAX_QUANTITY, EquipRequest, Slot, terminal_store
 from src.home.workshop import Running, Workshop
 
 
@@ -306,95 +306,80 @@ class TerminalRunner:
                 update.issued.clear()
         return Visit(progressed=True)
 
-    def _run_equipment(self) -> None:
-        item_ids = [r.item for r in self.store.read().equip_requests]
-        for item_id in item_ids:
-            self.task.executor.check_enabled()
-            req = next((r for r in self.store.read().equip_requests if r.item == item_id), None)
-            if req is None:
-                continue
-            target_equip = EQUIPMENT_TARGETS_BY_ID[item_id]
-            prior_started = req.started
-            initial_target = (req.baseline + req.quantity) if req.baseline is not None else req.quantity
+    def _forge_one(self, req: EquipRequest, reserved: Counter[int]) -> ForgeRunResult:
+        target = EQUIPMENT_TARGETS_BY_ID[req.item]
+        expected = req
 
-            def on_progress(
-                res: ForgeRunResult,
-                current_id: int = item_id,
-                started_offset: int = prior_started,
-            ) -> None:
-                with self.store.edit() as s:
-                    if res.checked:
-                        s.equip_stock[current_id] = res.current_count
-                    for entry in s.equip_requests:
-                        if entry.item == current_id:
-                            if res.baseline is not None:
-                                entry.baseline = res.baseline
-                            entry.done = min(entry.quantity, max(0, res.done))
-                            if res.checked:
-                                entry.current = res.current_count
-                            entry.checked = entry.checked or res.checked
-                            entry.started = started_offset + res.started
-                            entry.in_flight = res.in_flight
-                            entry.recipe = res.active_recipe_key or ""
-                            entry.status = res.status.value
+        def save(result: ForgeRunResult, *, final: bool = False) -> None:
+            nonlocal expected
+            with self.store.edit() as state:
+                entry = next((r for r in state.equip_requests if r.item == req.item), None)
+                if entry is None or entry != expected or state.delivery != reserved:
+                    raise HomeReadError(self.task.tr("运行记录已变化，请重新核对。"))
+                # The initial notification precedes claim_home. Even an interrupted
+                # forge can change the ordinary backpack and its next delta.
+                state.stale = True
+                if result.checked:
+                    entry.current = state.equip_stock[req.item] = result.current_count
+                    entry.checked = True
+                if final and result.status is ForgeStatus.COMPLETED:
+                    state.remove_equipment_request(req.item)
+                    return
+                if result.baseline is not None:
+                    entry.baseline = result.baseline
+                entry.done = min(entry.quantity, max(0, result.done))
+                entry.started = req.started + result.started
+                entry.in_flight = result.in_flight if not final or result.status is ForgeStatus.UNCONFIRMED else 0
+                entry.recipe = result.active_recipe_key or ""
+                entry.status = result.status.value
+                expected = replace(entry)
+
+        result = None
+        try:
+            result = ForgeRunner(self.task, reserved=reserved).run(
+                target,
+                (req.baseline or 0) + req.quantity,
+                additional=req.quantity,
+                baseline=req.baseline,
+                done=req.done,
+                previous_count=req.current if req.checked and req.baseline is not None else None,
+                on_progress=save,
+            )
+            save(result, final=True)
+            return result
+        finally:
+            if result is None and expected.status == ForgeStatus.IN_PROGRESS.value:
+                with self.store.edit() as state:
+                    for entry in state.equip_requests:
+                        if entry == expected:
+                            entry.in_flight = 0
+                            entry.status = ""
                             break
 
-            res: ForgeRunResult | None = None
-            try:
-                res = ForgeRunner(self.task).run(
-                    target_equip,
-                    initial_target,
-                    additional=req.quantity,
-                    baseline=req.baseline,
-                    done=req.done,
-                    on_progress=on_progress,
-                )
-            finally:
-                if res is None:
-                    with self.store.edit() as s:
-                        for entry in s.equip_requests:
-                            if entry.item == item_id:
-                                entry.in_flight = 0
-                                if entry.status == ForgeStatus.IN_PROGRESS.value:
-                                    entry.status = ""
-                                break
-
-            if res.status is ForgeStatus.COMPLETED:
-                with self.store.edit() as s:
-                    s.equip_stock[item_id] = res.current_count
-                    s.remove_equipment_request(item_id)
+    def _run_equipment(self) -> None:
+        for req in self.store.read().equip_requests:
+            self.task.executor.check_enabled()
+            state = self.store.read()
+            if req not in state.equip_requests:
                 continue
-
-            with self.store.edit() as s:
-                if res.checked:
-                    s.equip_stock[item_id] = res.current_count
-                for entry in s.equip_requests:
-                    if entry.item == item_id:
-                        if res.baseline is not None:
-                            entry.baseline = res.baseline
-                        entry.done = min(entry.quantity, max(0, res.done))
-                        if res.checked:
-                            entry.current = res.current_count
-                        entry.checked = entry.checked or res.checked
-                        entry.started = prior_started + res.started
-                        entry.in_flight = 0
-                        if res.active_recipe_key:
-                            entry.recipe = res.active_recipe_key
-                        entry.status = res.status.value
-                        break
-
-            if res.status in (
+            if any(r.needs_review for r in state.equip_requests):
+                raise HomeReadError(self.task.tr("批次待核对"))
+            result = self._forge_one(req, state.delivery)
+            if result.status is ForgeStatus.COMPLETED:
+                continue
+            if result.status in (
                 ForgeStatus.OUT_OF_MATERIALS,
                 ForgeStatus.RECIPE_LOCKED,
                 ForgeStatus.RECIPE_NOT_FOUND,
             ):
-                self.task.log_warning(f"{target_equip.item.name}: {self.task.tr(res.status.value)}")
+                self.task.log_warning(f"{result.equipment.item.name}: {self.task.tr(result.status.value)}")
                 continue
-
-            raise HomeReadError(self.task.tr(res.status.value))
+            raise HomeReadError(self.task.tr(result.status.value))
 
     def run(self, *, refresh=False):
         state = self.store.read()
+        if any(r.needs_review for r in state.equip_requests):
+            raise HomeReadError(self.task.tr("批次待核对"))
         if refresh or state.pending or state.running or state.slots or state.uncertain or state.deliver_after:
             for _ in self.task.loop(float("inf"), yield_frame=False):
                 self.task.executor.check_enabled()

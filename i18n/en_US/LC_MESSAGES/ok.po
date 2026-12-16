@@ -3906,3 +3906,12 @@ msgstr "Equipment counts new pieces received above the starting baseline. Double
 
 msgid "还没有制作请求。请在道具或装备页选择目标。"
 msgstr "No requests yet. Choose an item or equipment piece to craft."
+
+msgid "请先在游戏中核对锻造队列，再点击「制作」确认。"
+msgstr "Check the forging queue in the game, then click “Craft” to confirm."
+
+msgid "上次锻造未能确认开工。请核对游戏中的锻造队列，确认后将收取并重新盘点装备。"
+msgstr "The last forging batch may have started. Check the forging queue in the game. After you confirm, the task will collect and recount your equipment."
+
+msgid "已核对"
+msgstr "I’ve checked"

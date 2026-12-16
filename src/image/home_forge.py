@@ -13,7 +13,7 @@ from src.data.home_forging import (
     forge_ui_slots,
     forging_set_tiers,
 )
-from src.data.home_recipes import FORGING_RECIPES_BY_ID, ForgingRecipe
+from src.data.home_recipes import FORGING_RECIPES_BY_ID, ForgingRecipe, IngredientSlot
 from src.image.home_items import color_error, crop, detail_area, item_score, item_template, reference_frame
 from src.image.home_recipes import card_scores, has_red_digits
 
@@ -131,6 +131,22 @@ def active_difficulty_index(frame: MatLike | None, tier_count: int) -> int | Non
 
 def _slot_best_score(area: MatLike, icons: Sequence[str]) -> float:
     return max((float(item_score(area, ITEM_DIR / icon)) for icon in icons), default=0.0)
+
+
+def selected_forge_option(frame: MatLike, index: int, slot: IngredientSlot) -> int | None:
+    """Identify the actual ingredient before charging an order's unreserved stock."""
+    if len(slot.options) == 1:
+        return 0
+    area = detail_area(frame, FORGE_INGREDIENT_PLACEMENTS[index])
+    ranked = sorted(
+        ((float(item_score(area, ITEM_DIR / opt.item.icon)), i) for i, opt in enumerate(slot.options) if opt.item.icon),
+        reverse=True,
+    )
+    if len(ranked) < 2 or len(ranked) != len(slot.options):
+        return None
+    if ranked[0][0] < 0.72 or ranked[0][0] - ranked[1][0] < 0.03:
+        return None
+    return ranked[0][1]
 
 
 def matches_forge_recipe_detail(frame: MatLike | None, recipe: ForgingRecipe) -> bool:

@@ -120,6 +120,25 @@ class HostCase(QueueFixture):
             with self.assertRaises(ReviewRequired):
                 self.host._load(Plan((other,), production=False))
 
+    def test_stale_stock_must_be_rescanned_before_board_delivery(self):
+        with self.home.edit() as state:
+            state.snapshot({353016: 35})
+            state.order({353016: 35}, kiln=False, followup=[Order(353016, 35)])
+            state.stale = True
+        self.host._load(Plan())
+        with (
+            patch("src.tasks.onetime.super_queue_task.OrderBoard") as board,
+            patch("src.home.scheduler.claim_home"),
+            patch("src.home.scheduler.HomeInventory.scan", return_value={353016: 5}) as scan,
+        ):
+            self.host._run_member(self.host.queue.acquire(PRODUCTION.id, time.time()))
+            board.assert_not_called()
+            scan.assert_called_once_with()
+        current = self.home.read()
+        self.assertEqual(current.stock[353016], 5)
+        self.assertEqual(current.delivery[353016], 35)
+        self.assertEqual(current.deliver_after, 1)
+
     def test_delivery_releases_only_acknowledged_cards_and_stops_on_partial_result(self):
         card = Order(ITEM, 1)
         for submitted in range(3):
@@ -277,6 +296,25 @@ class HostCase(QueueFixture):
         with self.assertRaises(TimeoutError):
             ctx.check()
         self.assertEqual(run.active, 905)
+
+    def test_equipment_blocks_multi_account_daily_without_scheduling_production(self):
+        self.executor.onetime_tasks.append(DailyTask(self.executor, self.app))
+        member = Member("task", "src.tasks.onetime.daily_task.DailyTask", options={"多账户模式": True})
+        self.host._load(Plan((member,), production=True, account="first"))
+        with self.home.edit() as state:
+            state.account = "first"
+            state.request_equipment(50016, 3)
+        self.assertFalse(self.host._check_home())
+        self.assertIn(member.id, self.host.blocked)
+        with self.home.edit() as state:
+            req = state.equip_requests[0]
+            req.baseline, req.current, req.checked, req.done = 10, 11, True, 1
+        self.assertFalse(self.host._check_home())
+        self.assertIn(member.id, self.host.blocked)
+        with self.home.edit() as state:
+            state.cancel_pending()
+        self.host._check_home()
+        self.assertNotIn(member.id, self.host.blocked)
 
     def test_account_mismatch_leaves_old_ledger_intact(self):
         with self.home.edit() as state:

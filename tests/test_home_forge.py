@@ -57,6 +57,7 @@ from src.home.forge import (
     ForgeStatus,
 )
 from src.home.inventory import HomeInventory
+from src.home.planner import Order
 from src.home.production import QUEUE_CAPACITY, BatchUnconfirmed, InsufficientMaterials
 from src.home.reading import HomeReadError
 from src.home.scheduler import TerminalRunner
@@ -84,6 +85,7 @@ from src.image.home_forge import (
     matches_forge_set_any_tier,
     picker_option_columns,
     picker_option_has_red_count,
+    selected_forge_option,
 )
 from src.image.home_inventory import (
     COLUMNS,
@@ -478,8 +480,9 @@ class ForgeImageRecognitionTests(unittest.TestCase):
             "equip_50021": 35,  # 卓行先锋之匕 (3 full 9-card rows + partial rows, 2 rows overlapped)
             "equip_50016": 6,  # 历战勇士之剑
             "equip_50132": 0,  # 旷野烈阳 (absent rival weapon)
+            "equip_50147": 0,  # Similar silhouette to 50131, absent from both pages.
         }
-        for height in (720, 1080, 1440):
+        for height in (720, 1080, 1089, 1143, 1323, 1440):
             s1 = cv2.resize(page1, (height * 16 // 9, height), interpolation=cv2.INTER_AREA)
             s2 = cv2.resize(page2, (height * 16 // 9, height), interpolation=cv2.INTER_AREA)
             sr1 = equip_rows(s1)
@@ -1025,12 +1028,40 @@ class ForgeAutomationTests(unittest.TestCase):
         self.assertEqual(res_downgrade.active_recipe_key, "torrent_guard_2")
         tier2_start.assert_called_once_with(dummy, FORGING_RECIPES["torrent_guard_2"], 4, 4)
 
+    def test_reserved_alternatives_follow_the_selected_icon_and_recheck_at_start(self) -> None:
+        recipe = FORGING_RECIPES["gale_guard_4"]
+        frame = _paste_fixture("detail_changfeng_4.webp", 965, 268)
+        slot = forge_ui_slots(recipe)[1]
+        self.assertEqual(selected_forge_option(frame, 1, slot), 0)
+        self.panel.surplus = {353002: 39, 353005: 20}
+        self.assertEqual(self.panel.protect_reservations(frame, recipe, 4)[1], 1)
+        with self.assertRaises(InsufficientMaterials):
+            self.panel.protect_reservations(np.zeros_like(frame), recipe, 4)
+
+        self.panel.surplus[353002] = 0
+        with (
+            patch.object(self.panel, "_reset_to_min_quantity", return_value=frame),
+            patch.object(self.panel, "_switch_slot_material", return_value=frame) as switch,
+            patch("src.home.forge.selected_forge_option", side_effect=[0, 1]),
+        ):
+            self.assertEqual(self.panel.protect_reservations(frame, recipe, 4)[1], 2)
+            switch.assert_called_once_with(recipe, 1, 2)
+        # A delayed UI change back to the reserved stack must prevent the click.
+        with (
+            patch.object(self.panel, "_wait_quantity_preview", return_value=(frame, 2)),
+            patch.object(self.panel, "count_idle_slots", return_value=4),
+            self.assertRaises(InsufficientMaterials),
+        ):
+            self.panel.start_batch(frame, recipe, 2, 4)
+        self.assertNotIn(FORGE_START_POS, self.clicks)
+
     def test_runner_all_candidates_unavailable_prioritizes_out_of_materials_over_locked(self) -> None:
         purple = EQUIPMENT_TARGETS["equip_50026"]
         dummy = np.zeros((10, 10, 3), np.uint8)
         self._replay_frames([dummy] * 20)
         runner = ForgeRunner(self.task)
         runner._enter_forge = Mock(return_value=True)
+        runner._leave_forge = Mock()
 
         # Case 1: Tier III/IV locked, Tier II unlocked but out of materials -> OUT_OF_MATERIALS
         def open_only_tier2(frame: MatLike, recipe: ForgingRecipe) -> MatLike:
@@ -1049,6 +1080,7 @@ class ForgeAutomationTests(unittest.TestCase):
             shortage_res = runner.run(purple, 2)
 
         start_mock.assert_not_called()
+        runner._leave_forge.assert_called_once()
         self.assertEqual(shortage_res.status, ForgeStatus.OUT_OF_MATERIALS)
         self.assertEqual(shortage_res.in_flight, 0)
 
@@ -1063,6 +1095,7 @@ class ForgeAutomationTests(unittest.TestCase):
             locked_res = runner.run(purple, 2)
 
         start_mock_2.assert_not_called()
+        self.assertEqual(runner._leave_forge.call_count, 2)
         self.assertEqual(locked_res.status, ForgeStatus.RECIPE_LOCKED)
         self.assertEqual(locked_res.started, 0)
 
@@ -1096,6 +1129,144 @@ class TerminalEquipmentBackendTests(unittest.TestCase):
         self.task = Mock(config={}, tr=str)
         self.task.loop.side_effect = lambda *_a, **_k: range(20)
         self.task.active_time.return_value = 1.0
+
+    def _forge_ui(self, counts: list[int]) -> None:
+        """Replay the game boundaries while keeping the runner, progress writes and ledger real."""
+        self.claim = self.enterContext(patch("src.home.forge.claim_home"))
+        self.scan = self.enterContext(patch.object(HomeInventory, "scan"))
+        self.count = self.enterContext(patch.object(HomeInventory, "count_equipment", side_effect=counts))
+        self.enter = self.enterContext(patch.object(ForgeRunner, "_enter_forge", return_value=True))
+        self.leave = self.enterContext(patch.object(ForgeRunner, "_leave_forge"))
+        self.observe = self.enterContext(patch.object(ForgeRunner, "_observe_wave_on_forge"))
+        self.queue = self.enterContext(patch.object(ForgePanel, "wait_queue_settled", return_value=(None, 4, 0)))
+        self.enterContext(patch.object(ForgePanel, "open_recipe"))
+        self.materials = self.enterContext(patch.object(ForgePanel, "ensure_materials"))
+        self.runner = TerminalRunner(self.task, self.store)
+
+    def test_forge_rescans_shared_stock_each_wave_and_preserves_board_delivery(self) -> None:
+        bronze = 353016
+        with self.store.edit() as state:
+            state.snapshot({bronze: 65})
+            state.order(Counter({bronze: 35}), kiln=False, followup=[Order(bronze, 35)])
+            state.request_equipment(50016, 2)
+        self._forge_ui([0, 1])
+        self.scan.side_effect = [Counter({bronze: 45}), Counter({bronze: 35})]
+        self.claim.side_effect = lambda _task: self.assertTrue(self.store.read().stale)
+        with patch.object(ForgePanel, "start_batch", return_value=1) as start:
+            self.runner.run()
+        self.assertEqual(self.scan.call_args_list, [call({bronze}), call({bronze})])
+        start.assert_called_once()
+        self.assertEqual(start.call_args.args[1:], (FORGING_RECIPES["azure_thunder_guard_1"], 1, 4))
+        state = self.store.read()
+        self.assertTrue(state.stale)
+        self.assertEqual(state.delivery, {bronze: 35})
+        self.assertEqual(state.equip_requests[0].status, ForgeStatus.OUT_OF_MATERIALS.value)
+        self.assertEqual(state.equip_requests[0].done, 1)
+        self.scan.side_effect = [Counter({bronze: 35})]
+        with patch("src.home.scheduler.claim_home"):
+            self.runner.advance()
+        self.scan.assert_called_with()
+        self.assertFalse(self.store.read().stale)
+        self.assertEqual(self.store.read().stock[bronze], 35)
+
+    def test_interrupted_first_claim_invalidates_ordinary_inventory_without_scanning(self) -> None:
+        with self.store.edit() as state:
+            state.snapshot({353016: 40})
+            state.request_equipment(50016, 1)
+        self._forge_ui([])
+        self.claim.side_effect = TaskDisabledException()
+        with self.assertRaises(TaskDisabledException):
+            self.runner.run()
+        self.assertTrue(self.store.read().stale)
+        self.scan.assert_not_called()
+
+    def test_smelt_below_credited_count_then_relaunch_credits_next_piece(self) -> None:
+        with self.store.edit() as state:
+            state.equip_requests.append(EquipRequest(50016, 3, done=2, baseline=0, current=2, checked=True))
+        self._forge_ui([0, 1])
+        self.enter.side_effect = TaskDisabledException()
+        with self.assertRaises(TaskDisabledException):
+            self.runner.run()
+        req = self.store.read().equip_requests[0]
+        self.assertEqual((req.done, req.current, req.baseline), (2, 0, 0))
+        TerminalRunner(self.task, self.store).run()
+        self.assertFalse(self.store.read().equip_requests)
+        self.enter.assert_called_once()
+        self.scan.assert_not_called()
+
+    def test_interrupted_start_is_saved_before_click_and_blocks_retries(self) -> None:
+        with self.store.edit() as state:
+            state.request_equipment(50016, 3)
+        self._forge_ui([0])
+
+        def click(x: float, y: float, **_kwargs: object) -> None:
+            if (x, y) == FORGE_START_POS:
+                pending = self.store.read().equip_requests[0]
+                self.assertTrue(pending.needs_review)
+                self.assertEqual((pending.in_flight, pending.recipe), (2, "azure_thunder_guard_1"))
+                raise TaskDisabledException()
+
+        self.task.click.side_effect = click
+        with (
+            patch("src.home.forge.forge_quantity_controls_visible", return_value=True),
+            patch("src.home.forge.forge_targeting_unset", return_value=True),
+            patch.object(ForgePanel, "_wait_quantity_preview", return_value=(None, 2)),
+            patch.object(ForgePanel, "count_idle_slots", return_value=4),
+            self.assertRaises(TaskDisabledException),
+        ):
+            self.runner.run()
+        for idle in (2, 4):
+            self.queue.return_value = (None, idle, 0)
+            with self.assertRaisesRegex(HomeReadError, ForgeStatus.UNCONFIRMED.value):
+                TerminalRunner(self.task, self.store).run()
+        self.claim.assert_called_once()
+        self.assertEqual(self.store.read().equip_requests[0].in_flight, 2)
+
+    def test_resume_drains_occupied_slots_and_recounts_before_new_start(self) -> None:
+        with self.store.edit() as state:
+            state.equip_requests.append(EquipRequest(50016, 1, baseline=0, checked=True, started=2))
+        self._forge_ui([0, 1])
+        self.queue.return_value = (None, 2, 0)
+        with patch.object(ForgePanel, "start_batch") as start:
+            self.runner.run()
+        start.assert_not_called()
+        self.assertEqual(self.observe.call_args.kwargs["active_slots"], 2)
+        self.assertTrue(self.observe.call_args.kwargs["drain_all"])
+        self.assertEqual(self.claim.call_count, 2)
+        self.assertFalse(self.store.read().equip_requests)
+
+    def test_deleted_or_replaced_request_does_not_restart_or_get_cleared(self) -> None:
+        self._forge_ui([0, 0])
+        for change in ("delete", "increase"):
+            with self.subTest(change=change), self.store.edit() as state:
+                state.request_equipment(50016, 2)
+
+            def replace_request(*_args: object) -> int:
+                with self.store.edit() as state:
+                    state.remove_equipment_request(50016)
+                    if change == "increase":
+                        state.request_equipment(50016, 20)
+                return 1
+
+            with patch.object(ForgePanel, "start_batch", side_effect=replace_request) as start:
+                with self.assertRaisesRegex(HomeReadError, "运行记录已变化"):
+                    self.runner.run()
+                start.assert_called_once()
+            remaining = self.store.read().equip_requests
+            self.assertEqual([r.quantity for r in remaining], [] if change == "delete" else [20])
+
+    def test_shortage_leaves_forge_before_next_request_collects(self) -> None:
+        with self.store.edit() as state:
+            state.request_equipment(50016, 1)
+            state.request_equipment(50144, 1)
+        self._forge_ui([0, 5])
+        self.materials.side_effect = InsufficientMaterials()
+        visits = Mock()
+        visits.attach_mock(self.claim, "claim")
+        visits.attach_mock(self.leave, "leave")
+        self.runner.run()
+        self.assertEqual([c[0] for c in visits.mock_calls], ["claim", "leave", "claim", "leave"])
+        self.assertEqual(self.store.read().equip_stock, {50016: 0, 50144: 5})
 
     def test_terminal_state_equipment_requests_plus_n_semantics_rebind_and_cancel(self) -> None:
         self.assertEqual(MIN_EQUIP_QUANTITY, 1)
@@ -1398,6 +1569,7 @@ class TerminalEquipmentBackendTests(unittest.TestCase):
             additional: int | None = None,
             baseline: int | None = None,
             done: int = 0,
+            previous_count: int | None = None,
             on_progress: object = None,
         ) -> ForgeRunResult:
             self.assertIsNotNone(additional)
@@ -1477,6 +1649,7 @@ class TerminalEquipmentBackendTests(unittest.TestCase):
             additional: int | None = None,
             baseline: int | None = None,
             done: int = 0,
+            previous_count: int | None = None,
             on_progress: object = None,
         ) -> ForgeRunResult:
             assert additional is not None and callable(on_progress)
@@ -1509,12 +1682,12 @@ class TerminalEquipmentBackendTests(unittest.TestCase):
         self.assertEqual(stopped.in_flight, 0)
         self.assertEqual(stopped.status, "")
 
-        # Hard error statuses (BUSY / UNCONFIRMED / READ_FAILED / BUILDING_NOT_FOUND) clear in_flight & raise HomeReadError
+        # Retain the quantity when the click outcome is unknown.
         for err_status in (
             ForgeStatus.BUSY,
-            ForgeStatus.UNCONFIRMED,
             ForgeStatus.READ_FAILED,
             ForgeStatus.BUILDING_NOT_FOUND,
+            ForgeStatus.UNCONFIRMED,
         ):
             with (
                 self.subTest(err_status=err_status),
@@ -1535,7 +1708,7 @@ class TerminalEquipmentBackendTests(unittest.TestCase):
                     runner.run()
                 self.assertEqual(str(ctx.exception), err_status.value)
                 saved_req = self.store.read().equip_requests[0]
-                self.assertEqual(saved_req.in_flight, 0)
+                self.assertEqual(saved_req.in_flight, 2 if err_status is ForgeStatus.UNCONFIRMED else 0)
                 self.assertEqual(saved_req.status, err_status.value)
 
 

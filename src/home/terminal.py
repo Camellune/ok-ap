@@ -67,6 +67,10 @@ class EquipRequest:
     def remaining(self) -> int:
         return max(0, self.quantity - self.done)
 
+    @property
+    def needs_review(self) -> bool:
+        return self.status == "批次待核对"
+
 
 @dataclass(slots=True)
 class Slot:
@@ -162,6 +166,8 @@ class TerminalState:
         known = self.equip_stock.get(item)
         for req in self.equip_requests:
             if req.item == item:
+                if req.needs_review:
+                    raise ValueError("Unconfirmed forge batch")
                 req.quantity = quantity
                 if req.done >= quantity:
                     req.done = 0

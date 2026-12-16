@@ -1,6 +1,7 @@
 """Automation panel and target-equipment wave runner for the equipment forge (HomeBuilding.FORGE)."""
 
-from collections.abc import Callable, Generator
+from collections import Counter
+from collections.abc import Callable, Generator, Mapping
 from dataclasses import dataclass
 from enum import Enum
 
@@ -49,6 +50,7 @@ from src.image.home_forge import (
     matches_forge_set_any_tier,
     picker_option_columns,
     picker_option_has_red_count,
+    selected_forge_option,
 )
 from src.image.home_items import crop, reference_frame
 from src.image.home_recipes import material_choice_info, material_slot_selected
@@ -103,10 +105,13 @@ class ForgePanel:
     SETTLE_FRAMES = 3
     SETTLE_INTERVAL = 0.14
 
-    def __init__(self, nav: BuildingNavigator) -> None:
+    def __init__(self, nav: BuildingNavigator, *, before_start: Callable[[int], None] | None = None) -> None:
         self.nav = nav
         self.task = nav.task
         self.building = HomeBuilding.FORGE
+        self.before_start = before_start
+        # Only stacks shared with a board reservation need a fresh, per-wave limit.
+        self.surplus: dict[int, int] = {}
 
     def on_building(self, frame: MatLike | None) -> bool:
         return frame is not None and self.nav.on_building(frame, self.building)
@@ -365,6 +370,41 @@ class ForgePanel:
             raise InsufficientMaterials(f"Insufficient ingredients for {recipe.name}")
         return frame
 
+    def material_limit(self, frame: MatLike, recipe: ForgingRecipe, limit: int) -> int:
+        """Apply reservations to the material actually displayed, including substitutions."""
+        costs: Counter[int] = Counter()
+        if self.surplus:
+            for index, slot in enumerate(forge_ui_slots(recipe)):
+                if not any(opt.item.item_type == 3 and opt.item.item_id in self.surplus for opt in slot.options):
+                    continue
+                selected = selected_forge_option(frame, index, slot)
+                if selected is None:
+                    raise InsufficientMaterials(f"Cannot verify reserved ingredient for {recipe.name}")
+                option = slot.options[selected]
+                if option.item.item_type == 3 and option.item.item_id in self.surplus:
+                    costs[option.item.item_id] += option.count
+        for key, count in costs.items():
+            limit = min(limit, self.surplus[key] // count)
+        return limit
+
+    def protect_reservations(self, frame: MatLike, recipe: ForgingRecipe, limit: int) -> tuple[MatLike, int]:
+        if not self.surplus:
+            return frame, limit
+        for index, slot in enumerate(forge_ui_slots(recipe)):
+            if len(slot.options) < 2 or not any(opt.item.item_id in self.surplus for opt in slot.options):
+                continue
+            selected = selected_forge_option(frame, index, slot)
+            if selected is None:
+                raise InsufficientMaterials(f"Cannot identify material in slot {index + 1}")
+            option = slot.options[selected]
+            if self.surplus.get(option.item.item_id, option.count) < option.count:
+                self._reset_to_min_quantity(recipe)
+                frame = self._switch_slot_material(recipe, index, len(slot.options))
+        allowed = self.material_limit(frame, recipe, limit)
+        if not allowed:
+            raise InsufficientMaterials(f"Ingredients reserved for delivery: {recipe.name}")
+        return frame, allowed
+
     def _wait_quantity_preview(
         self,
         recipe: ForgingRecipe,
@@ -438,7 +478,12 @@ class ForgePanel:
                 "consistent forge queue slots before Start",
             )
 
+        # MIN/MAX or a delayed picker transition can change the selected stack.
+        if self.material_limit(ready_frame, recipe, actual) < actual:
+            raise InsufficientMaterials(f"Ingredients reserved for delivery: {recipe.name}")
         expected_idle = free_slots - actual
+        if self.before_start is not None:
+            self.before_start(actual)
         try:
             self.task.click(*FORGE_START_POS, after_sleep=0)
             self.wait_queue_settled(
@@ -457,9 +502,10 @@ class ForgeRunner:
 
     WAIT_POLL_INTERVAL = 0.50
 
-    def __init__(self, task: BaseGameTask) -> None:
+    def __init__(self, task: BaseGameTask, *, reserved: Mapping[int, int] | None = None) -> None:
         self.task = task
         self.nav = BuildingNavigator(task)
+        self.reserved = reserved or {}
 
     def _notify_queue_progress(self) -> None:
         ctx = vars(self.task).get("queue_context")
@@ -572,7 +618,10 @@ class ForgeRunner:
             try:
                 frame = panel.open_recipe(frame, recipe)
                 frame = panel.ensure_materials(frame, recipe)
-                actual = panel.start_batch(frame, recipe, free_slots, free_slots)
+                frame, allowed = panel.protect_reservations(frame, recipe, free_slots)
+                result.active_recipe_key = candidate.recipe_key
+                result.active_recipe = recipe
+                actual = panel.start_batch(frame, recipe, allowed, free_slots)
             except InsufficientMaterials as exc:
                 self.task.log_info(f"{HomeBuilding.FORGE} [{candidate.recipe_key}]: {exc}")
                 saw_insufficient = True
@@ -584,8 +633,6 @@ class ForgeRunner:
             except RecipeNotFoundError as exc:
                 self.task.log_warning(f"{HomeBuilding.FORGE} [{candidate.recipe_key}]: {exc}")
                 continue
-            result.active_recipe_key = candidate.recipe_key
-            result.active_recipe = recipe
             return actual, None
 
         if saw_insufficient:
@@ -602,6 +649,7 @@ class ForgeRunner:
         additional: int | None = None,
         baseline: int | None = None,
         done: int = 0,
+        previous_count: int | None = None,
         on_progress: Callable[[ForgeRunResult], None] | None = None,
     ) -> ForgeRunResult:
         """Forge waves of ``target_equip`` until meeting ``target_count`` or ``+additional`` above ``baseline``."""
@@ -638,7 +686,7 @@ class ForgeRunner:
             on_progress(result)
 
         def reconcile_count(observed: int) -> bool:
-            nonlocal cur_baseline, cur_done
+            nonlocal cur_baseline, cur_done, previous_count
             result.current_count = observed
             result.checked = True
             if additional is None:
@@ -646,17 +694,34 @@ class ForgeRunner:
             if cur_baseline is None:
                 cur_baseline = observed
                 cur_done = 0
-            elif observed > cur_baseline + cur_done:
-                cur_done = min(additional, observed - cur_baseline)
-            elif observed < cur_baseline + cur_done:
-                cur_baseline = max(0, observed - cur_done)
+            else:
+                # Smelting can leave fewer pieces than were already credited. The last
+                # observation, not a non-negative baseline, is the next delta's origin.
+                prior = previous_count if previous_count is not None else cur_baseline + cur_done
+                cur_done = min(additional, cur_done + max(0, observed - prior))
+                cur_baseline = min(cur_baseline, max(0, observed - cur_done))
+            previous_count = observed
             result.baseline = cur_baseline
             result.done = cur_done
-            result.target = cur_baseline + additional
+            result.target = observed + additional - cur_done
             return cur_done >= additional
 
+        def before_start(quantity: int) -> None:
+            result.in_flight = quantity
+            result.status = ForgeStatus.UNCONFIRMED
+            if on_progress is not None:
+                on_progress(result)
+
         inventory = HomeInventory(self.task)
-        panel = ForgePanel(self.nav)
+        panel = ForgePanel(self.nav, before_start=before_start)
+        protected = {
+            opt.item.item_id
+            for candidate in target_equip.candidates
+            for slot in candidate.recipe.ingredients
+            for opt in slot.options
+            if opt.item.item_type == 3 and self.reserved.get(opt.item.item_id, 0) > 0
+        }
+        resuming = cur_baseline is not None
 
         try:
             claim_home(self.task)
@@ -676,6 +741,9 @@ class ForgeRunner:
                 if goal_met:
                     break
 
+                if protected:
+                    counts = inventory.scan(protected)
+                    panel.surplus = {key: max(0, counts.get(key, 0) - self.reserved[key]) for key in protected}
                 if not self._enter_forge(panel):
                     result.status = ForgeStatus.BUILDING_NOT_FOUND
                     if on_progress is not None:
@@ -685,20 +753,20 @@ class ForgeRunner:
                 frame, free_slots, baskets = panel.wait_queue_settled("forge queue")
                 prior_busy = max(0, QUEUE_CAPACITY - free_slots - baskets)
 
-                if free_slots <= 0:
+                if free_slots <= 0 or (resuming and free_slots < QUEUE_CAPACITY):
                     if busy_waits >= QUEUE_CAPACITY:
                         result.status = ForgeStatus.BUSY
                         if on_progress is not None:
                             on_progress(result)
                         return result
                     busy_waits += 1
-                    if baskets <= 0:
+                    if prior_busy and (resuming or baskets <= 0):
                         self._observe_wave_on_forge(
                             panel,
                             started_at=self.task.active_time(),
-                            active_slots=1,
+                            active_slots=prior_busy if resuming else 1,
                             recipe_seconds=primary.recipe.seconds,
-                            drain_all=False,
+                            drain_all=resuming,
                         )
                     self._leave_forge(panel)
                     claim_home(self.task)
@@ -712,16 +780,21 @@ class ForgeRunner:
                     continue
 
                 busy_waits = 0
+                resuming = False
                 actual, terminal = self._select_and_start_wave(panel, frame, target_equip, free_slots, result)
                 if terminal is not None:
+                    self._leave_forge(panel)
                     result.status = terminal
                     if on_progress is not None:
                         on_progress(result)
                     return result
 
                 wave_started = self.task.active_time()
+                result.status = ForgeStatus.IN_PROGRESS
                 result.started += actual
                 result.in_flight = actual
+                if on_progress is not None:
+                    on_progress(result)
                 self._notify_queue_progress()
                 assert result.active_recipe is not None
                 recipe_seconds = result.active_recipe.seconds
@@ -731,9 +804,6 @@ class ForgeRunner:
                     f"for {target_equip.item.name} (have {result.current_count}/{result.target}, "
                     f"started {result.started})"
                 )
-                if on_progress is not None:
-                    on_progress(result)
-
                 self._observe_wave_on_forge(
                     panel,
                     started_at=wave_started,

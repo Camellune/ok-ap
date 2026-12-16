@@ -216,7 +216,11 @@ class SuperQueueTask(BaseRouteTask):
             and (
                 ((ledger.running or ledger.uncertain) and not m.target.endswith(".TestScreenshotTask"))
                 or (self.production and ledger.deliver_after and m.target.endswith(".HomeOrderTask"))
-                or (m.target.endswith(".DailyTask") and (ledger.delivery or ledger.pending) and self._multi_account(m))
+                or (
+                    m.target.endswith(".DailyTask")
+                    and (ledger.delivery or ledger.pending or ledger.equip_requests)
+                    and self._multi_account(m)
+                )
             )
         }
         if ledger.uncertain or (ledger.running and not ledger.slots):
