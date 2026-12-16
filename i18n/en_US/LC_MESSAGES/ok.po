@@ -3158,11 +3158,11 @@ msgstr "Also link the Home Terminal to this account"
 msgid "重新绑定家园终端"
 msgstr "Change the Home Terminal account"
 
-msgid "请确认已切换账号。终端绑定将从「{old}」改为「{new}」，保留补货规则，清除旧库存记录。请重新盘点。"
+msgid "请确认游戏账号。家园终端将从「{old}」切换到「{new}」。各账号使用独立补货规则，切换后请重新盘点。"
 msgstr ""
-"Confirm that you switched accounts. The terminal will switch from “{old}” to"
-" “{new}”. Restock rules will be kept and old inventory records cleared. Scan"
-" your inventory again."
+"Confirm the game account. The Home Terminal will switch from “{old}” to "
+"“{new}”. Each account has its own restock rules. Scan the inventory again "
+"after switching."
 
 msgid "请先完成或取消家园待办再重新绑定。"
 msgstr "Complete or cancel pending home requests before changing accounts."
@@ -3915,3 +3915,18 @@ msgstr "The last forging batch may have started. Check the forging queue in the 
 
 msgid "已核对"
 msgstr "I’ve checked"
+
+msgid "请在超级队列的队列设置中确认账号并重新绑定家园终端。"
+msgstr ""
+"Confirm the account and rebind the Home Terminal in Super Queue settings."
+
+msgid "未能确认切换账号，已停止日常任务。"
+msgstr "Could not verify the account switch. Daily tasks stopped."
+
+msgid "请返回游戏登录页，等待切换账号。"
+msgstr "Return to the game login screen and wait for the account switch."
+
+msgid "保存当前账号的完整任务配置快照。任务默认值变化不会影响已保存账号。"
+msgstr ""
+"Save a full snapshot of task settings for this account. Changes to task "
+"defaults will not affect saved accounts."

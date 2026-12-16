@@ -42,6 +42,28 @@ class TestAccountScopeStore(unittest.TestCase):
         self.assertEqual(summary["created_count"], 1)
         self.assertEqual(summary["reused_count"], 2)
 
+    def test_roster_is_not_the_identity_registry(self):
+        store.sync_account_list_text("first\nfirst\nsecond")
+        uid = store.account_key("first")
+        self.assertEqual(store.get_account_list_text(), "first\nsecond")
+        store.sync_account_list_text("second")
+        self.assertEqual(store.get_account_list_text(), "second")
+        self.assertEqual(store.account_label(uid), "first")
+        store.sync_account_list_text("first")
+        self.assertEqual(store.account_key("first"), uid)
+
+    def test_legacy_identity_survives_reloads_and_missing_id_never_reads_another_account(self):
+        self._write_store({"accounts": {"first": {"HomeDailyTask": {"自动孵蛋": True}}}})
+        uid = store.account_key("first", store.load_overrides(force=True))
+        self.assertEqual(store.account_key("first", store.load_overrides(force=True)), uid)
+        self.assertEqual(store.get_account_task_overrides("unknown-id", "HomeDailyTask", account_name="first"), {})
+        self.assertEqual(store.get_account_task_overrides(uid, "HomeDailyTask"), {"自动孵蛋": True})
+
+    def test_ambiguous_name_is_never_resolved_by_sort_order(self):
+        self._write_store({"account_registry": {"one": "same", "two": "same"}})
+        with self.assertRaises(ValueError):
+            store.account_key("same", store.load_overrides(force=True))
+
     def test_resolve_account_id(self):
         store.sync_account_list_text("testuser")
         account_id = store.resolve_account_id("testuser")

@@ -330,8 +330,11 @@ class TestTaskLoginPatch(unittest.TestCase):
         seen_logged_in = []
         ensure_timeouts = []
 
+        self.enterContext(patch("src.tasks.daily.account_mixin.switching_accounts"))
+
         def fake_login_flow(username):
             seen_logged_in.append((username, task._logged_in))
+            return True
 
         def fake_ensure_main(*, time_out=90, **kwargs):
             ensure_timeouts.append(time_out)

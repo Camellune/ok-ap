@@ -3209,11 +3209,11 @@ msgstr "Vincular también el terminal del hogar a esta cuenta"
 msgid "重新绑定家园终端"
 msgstr "Cambiar la cuenta del terminal del hogar"
 
-msgid "请确认已切换账号。终端绑定将从「{old}」改为「{new}」，保留补货规则，清除旧库存记录。请重新盘点。"
+msgid "请确认游戏账号。家园终端将从「{old}」切换到「{new}」。各账号使用独立补货规则，切换后请重新盘点。"
 msgstr ""
-"Confirma que cambiaste de cuenta. El terminal pasará de «{old}» a «{new}». "
-"Se conservarán las reglas de reposición y se borrará el registro de "
-"existencias anterior. Vuelve a revisar el inventario."
+"Confirma la cuenta del juego. El terminal del hogar pasará de «{old}» a "
+"«{new}». Cada cuenta tiene sus propias reglas de reposición. Vuelve a "
+"revisar el inventario tras el cambio."
 
 msgid "请先完成或取消家园待办再重新绑定。"
 msgstr ""
@@ -3968,3 +3968,22 @@ msgstr "No se pudo confirmar si se inició el último lote. Comprueba la cola de
 
 msgid "已核对"
 msgstr "Ya lo comprobé"
+
+msgid "请在超级队列的队列设置中确认账号并重新绑定家园终端。"
+msgstr ""
+"Confirma la cuenta y vuelve a vincular el terminal del hogar en los ajustes "
+"de la supercola."
+
+msgid "未能确认切换账号，已停止日常任务。"
+msgstr ""
+"No se pudo verificar el cambio de cuenta. Se detuvieron las tareas diarias."
+
+msgid "请返回游戏登录页，等待切换账号。"
+msgstr ""
+"Vuelve a la pantalla de inicio de sesión del juego y espera a que cambie la "
+"cuenta."
+
+msgid "保存当前账号的完整任务配置快照。任务默认值变化不会影响已保存账号。"
+msgstr ""
+"Guarda todos los ajustes de las tareas de esta cuenta. Los cambios en los "
+"valores predeterminados no afectarán a las cuentas guardadas."

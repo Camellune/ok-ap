@@ -44,7 +44,7 @@ Python 模块文件统一用 `snake_case.py`，`tests/` 中的测试文件用 `t
 | `src/tasks/trigger/` | 触发式任务 |
 | `src/tasks/test/` | 调试/测试任务 |
 | `src/tasks/daily/` | 多步骤任务的编排（四态统计、失败标记、分账号轮次、汇总报告） |
-| `src/tasks/account/` | 账号作用域配置存储 |
+| `src/tasks/account/` | 账号注册表、执行时配置快照、切号与终端的互斥校验。框架任务的上下文绑定见 `src/core/account_override_mixin.py` |
 | `src/gui/` | 按键映射设置、账号配置、角色管理、战斗方案、家园终端、路线管理和创意工坊页。工坊的网络请求、打包和安装由后台线程处理，界面线程更新控件 |
 | `src/workshop/` | [创意工坊](../workshop.md)的包校验、地图预览、HTTP 客户端与发布签名验证、安装事务、回退和运行时信任记录 |
 | `src/patches/` | 启动补丁。**是对框架内部实现的猴子补丁，升级 ok-script 前必须逐个复核** |
@@ -612,7 +612,8 @@ META = {"name": "到点等待", "scheduler": WaitScheduler}
 `REJOIN` 在下一段重新定位，`STOP` 提前结束当前路线并交给队列处理下一项。
 
 只有允许重做前面途径点动作的类型才应开启 `retry_blocked = True`，
-受阻后会从当前路线的起点重试。
+受阻后会从当前子路线的起点重试。队列重试同样服从路线的重试判断。
+关闭重试时，自定义 `on_point` 调用前写入未确认标记，子路线完成后才清除。中途失败要核对动作结果，避免重复执行。
 用 `RouteStore.create(..., type_id=..., options=...)` 保存路线参数，
 用 `save_segment(..., options=...)` 保存终点参数。
 两者都是 JSON 对象，重录默认保留原参数。
@@ -790,6 +791,15 @@ OpenCV 定位单个清晰图标，在同一位置核对蓝紫主体、粉耳和�
 家园终端账本在 `home/terminal.json`。账号覆盖在
 `configs/account_scoped_overrides.json`，日常任务生成的汇总在 `reports/`。首次访问账号覆盖时，如果新文件尚未建立，
 存储层会迁入原先的 `./configs/account_scoped_overrides.json`。两个文件都存在时优先使用新文件，旧文件保留在原位。
+
+`account_key` 将已登记的账号名解析为稳定 ID，未登记的本机标签按原值处理。账号列表与注册表分开保存，
+删减列表不回收 ID。注册和修改覆盖时用进程内锁和 `QLockFile` 保护读取、合并和原子写入。
+换绑终端时同时核对当前账号和已保存规则的归属，多个标识指向同一账号时拒绝合并。
+`AccountScope` 在单账号成员开始或每次选定登录账号时读取一次覆盖表。多账号轮次从共同的任务配置和行参数出发，
+不继承方案账号或上一轮的覆盖。账号覆盖不能改写登录模式、账号列表和全局控制项。
+`use_account` 用 `ContextVar` 将配置视图绑定到执行中的任务，结束、异常、取消或让位都恢复上层视图。
+框架持有的配置对象和 GUI 线程始终保留原值。嵌套任务通过 `DailyFeature` 复用同一个账号快照，
+只读取自己的配置键。新任务应直接读取 `self.config`，无需替换 `get` 或向其他任务写入账号属性。
 
 ok-script 维护安装根目录的 `configs/`（任务参数和界面设置）、`logs/`、
 `screenshots/`、`ok_tasks/` 和 `ok_import/`。

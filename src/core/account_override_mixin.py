@@ -1,127 +1,82 @@
-from types import MethodType
+"""Task-local views for the executor. The GUI always sees the original framework config."""
+
+from contextlib import contextmanager
+from contextvars import ContextVar
+from types import MappingProxyType
 
 from src.tasks.account.account_scope_store import get_account_task_overrides
+from src.tasks.account.context import AccountScope, coerce_value
+
+# A nested DailyFeature can read the parent while using its own task settings.
+# ContextVar tokens also restore the outer frame after exceptions and cancellation.
+_bindings = ContextVar("account_bindings", default=MappingProxyType({}))
+
+
+class _ScopedValue:
+    def __init__(self, default=None):
+        self.default = default
+
+    def __set_name__(self, owner, name):
+        self.name = name
+
+    def __get__(self, task, owner=None):
+        if task is None:
+            return self
+        values = _bindings.get().get(id(task), vars(task))
+        return values.get(self.name, self.default)
+
+    def __set__(self, task, value):
+        values = _bindings.get().get(id(task), vars(task))
+        values[self.name] = value
 
 
 class AccountOverrideMixin:
-    """Per-account configuration override via config.get() monkey-patch."""
+    config = _ScopedValue()
+    current_account_id = _ScopedValue("")
+    current_user = _ScopedValue("")
+    _account_override_provider = _ScopedValue()
+    _coerce_override_value = staticmethod(coerce_value)
 
-    def _bind_account_aware_config_get(self):
-        cfg = getattr(self, "config", None)
-        if cfg is None or getattr(cfg, "_account_get_patched", False):
-            return
+    @property
+    def account_scope(self) -> AccountScope:
+        if binding := _bindings.get().get(id(self)):
+            return binding["scope"]
+        provider = self._account_override_provider
+        if provider is None and getattr(self, "running", False) and (self.current_account_id or self.current_user):
+            provider = self._account_override_for
+        return AccountScope(self.current_account_id, self.current_user, provider)
 
-        raw_get = cfg.get
+    @contextmanager
+    def use_account(self, scope: AccountScope, *, options=None, config=None):
+        values = {
+            "scope": scope,
+            "config": scope.config_for(self, options) if config is None else config,
+            "current_account_id": scope.account_id,
+            "current_user": scope.username,
+            "_account_override_provider": scope.lookup,
+        }
+        token = _bindings.set(MappingProxyType({**_bindings.get(), id(self): values}))
+        try:
+            yield
+        finally:
+            _bindings.reset(token)
 
-        def _patched_get(config_obj, key, default=None):
-            return self._config_get_with_account_override(key, default, raw_get)
-
-        cfg._raw_get = raw_get
-        cfg.get = MethodType(_patched_get, cfg)
-        cfg._account_get_patched = True
-
-    def _raw_cfg_get(self, key, default=None):
-        cfg = getattr(self, "config", None)
-        if cfg is None:
-            return default
-
-        raw_get = getattr(cfg, "_raw_get", None)
-        if callable(raw_get):
-            return raw_get(key, default)
-
-        return dict.get(cfg, key, default)
-
-    def _is_account_override_enabled(self):
-        cfg = getattr(self, "config", None)
-        if cfg is None:
-            return False
-
-        if "多账户独立配置" in cfg:
-            return bool(self._raw_cfg_get("多账户独立配置", False))
-        return True
-
-    def _account_override_for(self, config_name: str) -> dict:
-        if not getattr(self, "running", False):
+    def _account_override_for(self, config_name):
+        """Adapter for hosts that supply the current account outside use_account()."""
+        if not (self.config or {}).get("多账户独立配置", True):
             return {}
-        if not self._is_account_override_enabled():
-            return {}
+        return get_account_task_overrides(
+            self.current_account_id or self.current_user, config_name, account_name=self.current_user
+        )
 
-        account_id = (getattr(self, "current_account_id", "") or "").strip()
-        account_name = (getattr(self, "current_user", "") or "").strip()
-        if not account_id and not account_name:
-            return {}
-
-        return get_account_task_overrides(account_id or account_name, config_name, account_name=account_name)
-
-    @staticmethod
-    def _coerce_override_value(base_value, override_value):
-        if base_value is None or override_value is None:
-            return override_value
-
-        if isinstance(base_value, bool):
-            if isinstance(override_value, bool):
-                return override_value
-            if isinstance(override_value, str):
-                value = override_value.strip().lower()
-                if value in {"true", "1", "yes", "on", "是", "开启"}:
-                    return True
-                if value in {"false", "0", "no", "off", "否", "关闭"}:
-                    return False
-            return base_value
-
-        if isinstance(base_value, int) and not isinstance(base_value, bool):
-            if isinstance(override_value, int):
-                return override_value
-            if isinstance(override_value, str):
-                try:
-                    return int(override_value.strip())
-                except ValueError:
-                    return base_value
-            return base_value
-
-        if isinstance(base_value, float):
-            if isinstance(override_value, (int, float)):
-                return float(override_value)
-            if isinstance(override_value, str):
-                try:
-                    return float(override_value.strip())
-                except ValueError:
-                    return base_value
-            return base_value
-
-        if isinstance(base_value, list):
-            if isinstance(override_value, list):
-                return override_value
-            return base_value
-
-        if isinstance(base_value, str):
-            return str(override_value)
-
-        if isinstance(override_value, type(base_value)):
-            return override_value
-
-        return base_value
-
-    def _config_get_with_account_override(self, key, default, raw_get):
-        base_value = raw_get(key, default)
-
-        if not getattr(self, "running", False):
-            return base_value
-
-        if not self._is_account_override_enabled():
-            return base_value
-
-        account_id = (getattr(self, "current_account_id", "") or "").strip()
-        account_name = (getattr(self, "current_user", "") or "").strip()
-        if not account_id and not account_name:
-            return base_value
-
-        task_name = self.__class__.__name__
-        account_overrides = get_account_task_overrides(account_id or account_name, task_name, account_name=account_name)
-        if key not in account_overrides:
-            return base_value
-
-        return self._coerce_override_value(base_value, account_overrides.get(key))
-
-    def cfg_get(self, key, default=None):
-        return self._config_get_with_account_override(key, default, self._raw_cfg_get)
+    def _sub_task_cfg(self, key, default=None):
+        default = getattr(self, "sub_task_default_config", {}).get(key, default)
+        value = (self.config or {}).get(key, default)
+        # Scoped settings are already resolved, including explicit row overrides.
+        if id(self) in _bindings.get() or self._account_override_provider is None:
+            return value
+        try:
+            overrides = self._account_override_provider(type(self).__name__) or {}
+        except Exception:
+            return value
+        return coerce_value(value, overrides[key]) if key in overrides else value
