@@ -20,6 +20,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 from src.gui.workshop_detail import DetailDialog
 from src.gui.workshop_dialogs import Jobs, LoginDialog, PublishDialog, SourceDialog, SubmissionDialog
 from src.gui.workshop_tab import InstalledDialog, WorkshopTab
+from src.patrol.store import PatrolPoint, PatrolStore
 from src.workshop import installer, package
 
 META = """from src.combat import DefaultScheduler
@@ -248,7 +249,97 @@ class WorkshopUiTest(unittest.TestCase):
             clipboard.return_value.setText.assert_called_once_with("AP-13")
         path, data = self.client.post.call_args.args
         self.assertEqual(path, "/works/13/versions")
-        self.assertEqual(package.inspect_package(data)["manifest"]["version"], "1.0.1")
+        info = package.inspect_package(data)
+        self.assertEqual(info["manifest"]["version"], "1.0.1")
+        self.assertEqual(info["cover"], buffer.getvalue())
+
+    def test_update_keeps_legacy_custom_cover_and_allows_replacement_or_reset(self):
+        store = PatrolStore()
+        plan = store.create("巡游", 100000, 1000003)
+        plan = store.update(plan, points=(PatrolPoint(plan.origin[0] + 15, plan.origin[1]),))
+        manifest = package.suggest_manifest(plan.directory, "patrol")
+        url = "/api/v1/versions/2/cover"
+        work = {**self.work, "type": "patrol", "manifest": manifest, "cover_url": url}
+        # A custom WebP can have exactly the same dimensions as a generated map.
+        original = BytesIO()
+        Image.new("RGB", (960, 540), "#557799").save(original, format="WEBP")
+        self.client.cover.return_value = original.getvalue()
+        form = PublishDialog(self.page, plan.directory, "patrol", work)
+        form.open()
+        self.wait(form.export.isEnabled)
+
+        def export(name):
+            path = Path(name)
+            form._pack(str(path))
+            self.wait(form.isEnabled)
+            self.assertTrue(path.exists(), form.status.text())
+            return package.inspect_package(path.read_bytes())
+
+        kept = export("kept.zip")
+        self.assertEqual(kept["cover"], original.getvalue())
+        self.assertEqual(kept["manifest"]["route"]["length_m"], 15)
+        self.assertNotIn("auto_cover", kept["manifest"]["route"])
+        replacement = Path("replacement.png")
+        Image.new("RGB", (40, 30), "red").save(replacement)
+        with patch("src.gui.workshop_dialogs.QFileDialog.getOpenFileName", return_value=(str(replacement), "")):
+            form._cover()
+        self.assertEqual(export("replaced.zip")["cover"], replacement.read_bytes())
+        next(control for control in form.findChildren(QPushButton) if control.text() == "清除").click()
+        default = export("map.zip")
+        self.assertNotEqual(default["cover"], original.getvalue())
+        self.assertTrue(default["manifest"]["route"]["auto_cover"])
+        form.reject()
+
+        work["manifest"] = default["manifest"]
+        form = PublishDialog(self.page, plan.directory, "patrol", work)
+        form.open()
+        self.wait(form.export.isEnabled)
+        self.assertEqual(export("updated.zip")["cover"], default["cover"])
+        self.client.cover.assert_called_once_with(url)
+
+    def test_update_does_not_silently_drop_unavailable_cover(self):
+        work = {**self.work, "cover_url": "/api/v1/versions/2/cover"}
+        self.client.cover.return_value = b""
+        form = PublishDialog(self.page, self.folder, "combat", work)
+        form.open()
+        self.wait(form.submit.isEnabled)
+        form.submit.click()
+        self.wait(form.submit.isEnabled)
+        self.assertIn("封面", form.status.text())
+        self.assertIsNone(self.dialog(SubmissionDialog))
+        self.client.post.assert_not_called()
+
+    def test_zip_update_can_keep_original_cover_or_submit_unchanged_zip(self):
+        original = BytesIO()
+        Image.new("RGB", (80, 45), "blue").save(original, format="PNG")
+        self.client.cover.return_value = original.getvalue()
+        work = {**self.work, "cover_url": "/api/v1/versions/2/cover"}
+        manifest = {**package.suggest_manifest(self.folder, "combat"), "version": "1.2.3"}
+        data = package.build_package(self.folder, manifest)
+        path = Path("update.zip")
+        path.write_bytes(data)
+        form = PublishDialog(self.page, work=work)
+        form.open()
+        with (
+            patch("src.gui.workshop_dialogs.QFileDialog.getOpenFileName", return_value=(str(path), "")),
+            patch.object(form, "_upload") as upload,
+        ):
+            for keep in (True, False):
+                if not keep:
+                    form.keep_cover.click()
+                form._submit_zip()
+                self.wait(lambda: self.dialog(SubmissionDialog))
+                self.dialog(SubmissionDialog).proceed.click()
+                self.wait(lambda: self.dialog(SubmissionDialog) is None)
+                submitted = upload.call_args.args[0]
+                if keep:
+                    info = package.inspect_package(submitted)
+                    self.assertEqual(info["cover"], original.getvalue())
+                    self.assertEqual(info["manifest"]["version"], "1.2.3")
+                else:
+                    self.assertEqual(submitted, data)
+        self.client.cover.assert_called_once_with(work["cover_url"])
+        self.assertEqual(path.read_bytes(), data)
 
     def test_submission_preview_theme_full_list_and_safe_default(self):
         self.addCleanup(theme.set_theme, theme.mode)

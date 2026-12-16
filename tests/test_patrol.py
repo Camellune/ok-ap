@@ -22,7 +22,7 @@ from PySide6.QtWidgets import QApplication, QLineEdit
 from src.core.base_mixin.map_mixin import MapArrivalTimeout, MapLockedError, MapUnavailableError, WaypointLockedError
 from src.core.game_window import ManualCaptureError
 from src.gui.patrol_tab import PatrolTab
-from src.image.kibo_hunt import ShinyBadge, hunt_view
+from src.image.kibo_hunt import ShinyBadge, hunt_view, restore_shiny_badges, special_kibo_badges
 from src.image.route_navigation import MinimapLocator
 from src.patrol import PatrolPoint, PatrolScheduler, PatrolStore, PatrolSubroute
 from src.patrol.progress import Discoveries, Progress, discovery_markers, marker_position
@@ -178,6 +178,8 @@ class PatrolTest(unittest.TestCase):
             return task.progress.discoveries
 
         # R1124, two different bearings at radii 63.95 and 67.81 pixels.
+        self.assertEqual(observe(0.8, (96, 36), (108, 52)), ())
+        task.screenshot.assert_not_called()
         first, second = observe(1, (96, 36), (108, 52))
         self.assertEqual(first.xz, second.xz)
         self.assertEqual(first.xz, self.plan.origin)
@@ -187,11 +189,11 @@ class PatrolTest(unittest.TestCase):
             self.assertEqual(observe(1.2, (96, 36), (108, 52)), (first, second))
             self.assertEqual(mark.call_count, 4)  # Two map pins and two confirmed field boxes.
         locator.position = self.x + 14, self.z
-        self.assertEqual(observe(3, (108, 52), (96, 36)), (first, second))
-        left, right = observe(4, (94, 55), (96, 36))
+        self.assertEqual(observe(1.4, (108, 52), (96, 36)), (first, second))
+        left, right = observe(1.6, (94, 55), (96, 36))
         self.assertEqual(left, first)
         self.assertEqual(right.xz, marker_position(locator, 94, 55)[0])
-        left, right = observe(5, (87, 46), (94, 55))
+        left, right = observe(1.8, (87, 46), (94, 55))
         self.assertEqual((left.source, right.source), ("minimap", "minimap"))
         self.assertEqual(left.xz, marker_position(locator, 87, 46)[0])
         self.assertEqual(right.xz, marker_position(locator, 94, 55)[0])
@@ -243,25 +245,30 @@ class PatrolTest(unittest.TestCase):
         badge = hunt_view(cv2.imread(str(FIXTURES / "kibo/shiny_field.jpg")))[268:325, 315:377]
         frame[56:122, 149:215] = cv2.resize(badge, (66, 66))
         task = Mock(tr=str)
-        task.active_time.return_value = 1.0
+        task.active_time.return_value = task.executor.method.frame_timestamp = 1.0
         scheduler = PatrolScheduler(task, plan)
         scheduler._started = 0.0
         scheduler.locator = MinimapLocator(plan.area, plan.origin)
         here = scheduler.locator.locate(frame)
         self.assertIsNotNone(here)
-        ((position, source),) = scheduler.detect(frame)
-        self.assertEqual(source, "minimap")
-        self.assertGreater(math.dist(position, here), 5)
-        self.assertLess(math.dist(position, here), 60)
+        scheduler.observe(frame, here)
+        self.assertFalse(scheduler.discoveries.items)
+        task.screenshot.assert_not_called()
+        task.active_time.return_value = task.executor.method.frame_timestamp = 1.2
+        scheduler.observe(frame.copy(), here)
+        (item,) = scheduler.discoveries.items
+        self.assertEqual(item.source, "minimap")
+        self.assertGreater(math.dist(item.xz, here), 5)
+        self.assertLess(math.dist(item.xz, here), 60)
 
-        scheduler.observe(frame, here)
-        task.active_time.return_value = 2.0
-        scheduler.observe(frame, here)
+        task.active_time.return_value = task.executor.method.frame_timestamp = 1.4
+        scheduler.observe(frame.copy(), here)
         task.screenshot.assert_called_once()
         self.assertEqual(task.screenshot.call_args.args, ("shiny/patrol",))
         annotated = task.screenshot.call_args.kwargs["frame"]
         self.assertEqual(annotated.shape, frame.shape)
-        self.assertTrue(np.any(np.any(annotated != frame, axis=2) & np.all(annotated == (60, 255, 60), axis=2)))
+        self.assertFalse(np.array_equal(annotated, frame))
+        np.testing.assert_array_equal(restore_shiny_badges(annotated, special_kibo_badges(frame)), frame)
         self.assertIsNone(scheduler._shiny_evidence)
 
     def test_editor_click_pan_zoom_reorder_height_and_reload(self):

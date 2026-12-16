@@ -86,6 +86,17 @@ class WorkshopCoreTest(unittest.TestCase):
             self.fail("Unreviewed installation ran")
         self.assertFalse(Path("executed").exists())
 
+    def test_zip_cover_change_keeps_the_authors_files_and_original_manifest_bytes(self):
+        source = archive([("manifest.json", json.dumps(self.manifest)), ("meta.py", META), ("notes.txt", "hi")])
+        custom = BytesIO()
+        Image.new("RGB", (30, 30), "red").save(custom, format="PNG")
+        changed = package.replace_cover(source, custom.getvalue())
+        _, files = package.read_package(changed)
+        self.assertEqual(files.pop("cover.png"), custom.getvalue())
+        self.assertEqual(files, package.read_package(source)[1])
+        self.assertEqual(package.replace_cover(changed, custom.getvalue()), changed)
+        self.assertFalse(Path("executed").exists())
+
     def test_reviewed_files_include_late_imports_and_prevent_swaps(self):
         row = installer.install(*self.release(1))
         self.trust(row)
@@ -291,6 +302,13 @@ class WorkshopCoreTest(unittest.TestCase):
         self.assertEqual(json.loads(result.stdout)["sha256"], details["sha256"])
         with Image.open(BytesIO(details["cover"])) as cover:
             self.assertEqual(cover.size, (960, 540))
+        self.assertTrue(package.has_auto_cover(details["manifest"]))
+        custom = BytesIO()
+        Image.new("RGB", (40, 40), "blue").save(custom, format="PNG")
+        replaced = package.inspect_package(package.replace_cover(data, custom.getvalue()))
+        self.assertFalse(package.has_auto_cover(replaced["manifest"]))
+        self.assertEqual(replaced["cover"], custom.getvalue())
+        self.assertNotIn("cover.webp", replaced["files"])
         row = installer.install(data)
         routes = RouteStore()
         installed = routes.load(row["directory"])

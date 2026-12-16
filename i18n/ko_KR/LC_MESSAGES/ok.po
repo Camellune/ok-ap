@@ -1447,6 +1447,18 @@ msgid "将删除本地文件。"
 msgstr "로컬 파일이 삭제됩니다."
 
 #: src/gui/workshop_dialogs.py
+msgid "沿用原封面（含 ZIP 投稿）"
+msgstr "ZIP으로 제출할 때도 기존 표지 사용"
+
+#: src/gui/workshop_dialogs.py
+msgid "沿用原封面"
+msgstr "기존 표지 사용"
+
+#: src/gui/workshop_dialogs.py
+msgid "无法读取原封面。请重试、选择新封面或清除封面。"
+msgstr "기존 표지를 불러올 수 없습니다. 다시 시도하거나 새 표지를 선택하거나 표지를 지워 주세요."
+
+#: src/gui/workshop_dialogs.py
 msgid "可选。路线和巡游默认生成地图预览。"
 msgstr "선택 사항입니다. 경로와 순찰은 기본적으로 지도 미리보기가 생성됩니다."
 

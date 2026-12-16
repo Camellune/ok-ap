@@ -7,6 +7,7 @@ from ok import ConfigOption, og
 from ok.device.interaction import BaseInteraction
 from ok.feature.Box import Box
 
+from src.image.frame_processes import uid_rect
 from src.interaction.child_session import (
     BASE_WINDOWS_LAUNCH_ARGUMENTS,
     child_session_launch_arguments,
@@ -108,11 +109,8 @@ class AppConfig(TypedDict):
 
 def blur_area(width: int, height: int) -> list[Box]:
     """Return the bottom-anchored UID region used for both overlay and screenshots."""
-    x1, y1, x2, y2 = 0.0849, 0.9750, 0.1553, 0.9972
-    w, h = int((x2 - x1) * width), int((y2 - y1) * height)
-    if w <= 0 or h <= 0:
-        return []
-    return [Box(int(x1 * width), height - h, w, h)]
+    x, y, w, h = uid_rect(width, height)
+    return [Box(x, y, w, h)] if w > 0 and h > 0 else []
 
 
 def _windows_launch_arguments() -> str:

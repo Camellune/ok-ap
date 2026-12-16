@@ -206,6 +206,18 @@ def _cover_format(data: bytes) -> str:
         return "cover." + image.format.lower()
 
 
+def has_auto_cover(manifest: dict) -> bool:
+    # Legacy packages don't distinguish generated maps from custom WebPs. Preserve those images.
+    route = manifest.get("route")
+    return manifest.get("type") in ("route", "patrol") and isinstance(route, dict) and route.get("auto_cover") is True
+
+
+def _set_cover(files: dict[str, bytes], cover: bytes) -> None:
+    for name in COVERS:
+        files.pop(name, None)
+    files[_cover_format(cover)] = cover
+
+
 def _route(files, *, draw_cover=False):
     from src.workshop.preview import route_summary
 
@@ -372,11 +384,28 @@ def build_package(directory: Path, manifest: dict, cover: bytes | None = None) -
         manifest["route"], generated = summarize(files, draw_cover=generate)
         if generate:
             cover = generated
+            manifest["route"]["auto_cover"] = True
     if cover is not None:
-        for name in COVERS:
-            files.pop(name, None)
-        files[_cover_format(cover)] = cover
-    files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False).encode()
+        _set_cover(files, cover)
+    return _pack(files, manifest)
+
+
+def replace_cover(data: bytes, cover: bytes) -> bytes:
+    """Apply an author's cover choice to an existing ZIP without regenerating route data."""
+    info, files = read_package(data)
+    manifest = info["manifest"]
+    update_manifest = has_auto_cover(manifest)
+    if update_manifest:
+        del manifest["route"]["auto_cover"]
+    elif info["cover"] == cover:
+        return data
+    _set_cover(files, cover)
+    return _pack(files, manifest if update_manifest else None)
+
+
+def _pack(files: dict[str, bytes], manifest: dict | None = None) -> bytes:
+    if manifest is not None:
+        files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2, allow_nan=False).encode()
     output = BytesIO()
     with zipfile.ZipFile(output, "w") as archive:
         for name, data in sorted(files.items()):

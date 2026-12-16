@@ -46,6 +46,8 @@ from src.gui.super_queue_tab import _folders
 from src.image.kibo_hunt import (
     has_kibo_target_lock,
     hunt_view,
+    restore_shiny_badges,
+    special_kibo_badges,
     special_kibo_markers,
 )
 from src.image.route_navigation import (
@@ -254,7 +256,9 @@ META = {"shiny": {"name": "自定义", "scheduler": Local}}
         self.assertTrue(task.log_info.call_args.kwargs["notify"])
         annotated = task.log_info.call_args.kwargs["images"]
         self.assertEqual(annotated.shape, frame.shape)
-        self.assertTrue(np.any(np.any(annotated != frame, axis=2) & np.all(annotated == (60, 255, 60), axis=2)))
+        masked = config["screenshot_processor"](frame.copy())
+        self.assertFalse(np.array_equal(annotated, masked))
+        np.testing.assert_array_equal(restore_shiny_badges(annotated, special_kibo_badges(frame)), masked)
         self.assertIsNone(task.scheduler)
         self.assertIsNone(task.running_route_key)
 
@@ -2360,10 +2364,38 @@ class TestHuntSequence(unittest.TestCase):
         self.assertEqual(message, "发现闪光奇波！已停止操作，请前往捕捉。")
         self.assertTrue(tray)
         self.assertEqual(annotated.shape, frame.shape)
-        self.assertTrue(np.any(np.any(annotated != frame, axis=2) & np.all(annotated == (60, 255, 60), axis=2)))
+        masked = config["screenshot_processor"](frame.copy())
+        self.assertFalse(np.array_equal(annotated, masked))
+        np.testing.assert_array_equal(restore_shiny_badges(annotated, special_kibo_badges(frame)), masked)
         self.assertFalse(np.any(annotated[uid]))
         bus.screenshot.emit.assert_called_once_with(annotated, "notification/notification_1", False, None)
         np.testing.assert_array_equal(frame, original)
+
+    def test_minimap_pause_needs_two_distinct_hits_and_draws_the_current_pin(self):
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        frame[:256, 17:273] = cv2.imread(str(FIXTURES / "kibo/shiny_map_outer_pulse.png"))
+        moved = np.roll(frame, 4, axis=1)
+        (pin,) = special_kibo_badges(frame)
+        (current,) = special_kibo_badges(moved)
+        self.assertTrue(pin.minimap and current.minimap)
+        self.assertNotEqual(pin.right_ear(), current.right_ear())
+        task = SuperQueueTask(Mock(), Mock())
+        task.log_info = Mock()
+        with self.assertRaises(RoutePause) as pause, task.watching("shiny"):
+            task.executor.method.frame_timestamp = 1.0
+            task._inspect_frame(frame)
+            task._inspect_frame(frame.copy())
+            task.executor.method.frame_timestamp = 1.2
+            task._inspect_frame(np.zeros_like(frame))
+            task.executor.pause.assert_not_called()
+            task.log_info.assert_not_called()
+            task.executor.method.frame_timestamp = 1.4
+            task._inspect_frame(moved)
+        self.assertIs(pause.exception.frame, moved)
+        task.executor.pause.assert_called_once()
+        annotated = task.log_info.call_args.kwargs["images"]
+        masked = config["screenshot_processor"](moved.copy())
+        np.testing.assert_array_equal(restore_shiny_badges(annotated, [current]), masked)
 
     def test_badge_in_golden_grass_without_ring_needs_no_distance_ocr(self):
         frame = cv2.imread(str(FIXTURES / "kibo/shiny_flight.png"))

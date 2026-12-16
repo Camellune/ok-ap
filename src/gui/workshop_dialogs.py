@@ -14,6 +14,7 @@ from PySide6.QtCore import QIODevice, QObject, QSaveFile, Qt, QTimer, QUrl, Sign
 from PySide6.QtGui import QDesktopServices, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QFileDialog,
     QFormLayout,
@@ -187,9 +188,11 @@ def save_zip(path, data):
         raise OSError(output.errorString())
 
 
-def read_archive(path):
+def read_archive(path, *, cover=None):
     with Path(path).open("rb") as stream:
         data = stream.read(package.MAX_ARCHIVE + 1)
+    if cover is not None:
+        data = package.replace_cover(data, cover)
     return data, package.inspect_package(data)
 
 
@@ -370,10 +373,14 @@ class PublishDialog(WorkshopDialog):
         self.cover = QLineEdit()
         self.cover.setReadOnly(True)
         self.cover.setPlaceholderText(self.tr("可选。路线和巡游默认生成地图预览。"))
+        self.original_cover = work.get("cover_url") if work and not package.has_auto_cover(work["manifest"]) else None
+        self.keep_cover = QCheckBox(self.tr("沿用原封面（含 ZIP 投稿）"))
+        self.keep_cover.toggled.connect(self._keep_cover_changed)
+        self.keep_cover.setChecked(bool(self.original_cover))
         cover_row = QHBoxLayout()
         cover_row.addWidget(self.cover, 1)
         cover_row.addWidget(button(self.tr("选择封面"), self._cover))
-        cover_row.addWidget(button(self.tr("清除"), self.cover.clear))
+        cover_row.addWidget(button(self.tr("清除"), self._clear_cover))
         form = QFormLayout()
         form.addRow(self.tr("本地作品"), self.source)
         form.addRow(self.tr("作品名称"), self.name)
@@ -383,6 +390,8 @@ class PublishDialog(WorkshopDialog):
         form.addRow(self.tr("作品介绍"), self.description)
         form.addRow(self.tr("更新说明"), self.changelog)
         form.addRow(self.tr("封面"), cover_row)
+        if self.original_cover:
+            form.addRow("", self.keep_cover)
         self.body.addLayout(form)
         self.body.addWidget(
             plain(self.tr("包中包含 meta.py 和配套文件，提交前请核对文件列表。所有版本都需审核。"), "secondary")
@@ -420,7 +429,8 @@ class PublishDialog(WorkshopDialog):
         if not self.source.currentData():
             return
         kind, folder = self.source.currentData()
-        self.cover.clear()
+        if not self.work:
+            self.cover.clear()
         self.status.setText(self.tr("正在读取作品…"))
 
         def fill(manifest):
@@ -449,7 +459,19 @@ class PublishDialog(WorkshopDialog):
     def _cover(self):
         path, _ = QFileDialog.getOpenFileName(self, self.tr("选择封面"), "", "PNG / WebP (*.png *.webp)")
         if path:
+            self.keep_cover.setChecked(False)
             self.cover.setText(path)
+
+    def _clear_cover(self):
+        self.keep_cover.setChecked(False)
+        self.cover.clear()
+
+    def _keep_cover_changed(self, checked):
+        if checked:
+            self.cover.clear()
+        self.cover.setPlaceholderText(
+            self.tr("沿用原封面") if checked else self.tr("可选。路线和巡游默认生成地图预览。")
+        )
 
     def _export(self):
         path, _ = QFileDialog.getSaveFileName(self, self.tr("导出 ZIP"), "work.zip", "ZIP (*.zip)")
@@ -468,16 +490,13 @@ class PublishDialog(WorkshopDialog):
             return
         path, _ = QFileDialog.getOpenFileName(self, self.tr("从 ZIP 投稿"), "", "ZIP (*.zip)")
         if path:
-            self.setEnabled(False)
-            self.jobs.run(lambda: read_archive(path), lambda result: self._packed(None, *result))
+            self._pack(None, archive=path)
 
-    def _pack(self, destination):
+    def _manifest(self, kind):
         def fields(text):
             return [part.strip() for part in text.replace("，", ",").split(",") if part.strip()]
 
-        kind, folder = self.source.currentData()
-        cover = self.cover.text()
-        manifest = {
+        return {
             "schema_version": 1,
             "api_version": 1,
             "type": kind,
@@ -489,11 +508,26 @@ class PublishDialog(WorkshopDialog):
             "changelog": self.changelog.toPlainText().strip(),
         }
 
+    def _pack(self, destination, *, archive=None):
+        if not archive:
+            kind, folder = self.source.currentData()
+            manifest = self._manifest(kind)
+        cover = self.cover.text() if not archive or self.work else ""
+        original = self.original_cover if self.keep_cover.isChecked() else None
+        unavailable = self.tr("无法读取原封面。请重试、选择新封面或清除封面。")
+        client = self.client
+
         def build():
             image = None
             if cover:
                 with Path(cover).open("rb") as stream:
                     image = stream.read(2 * 1024 * 1024 + 1)
+            elif original:
+                image = client.cover(original)
+                if not image:
+                    raise ValueError(unavailable)
+            if archive:
+                return read_archive(archive, cover=image)
             data = package.build_package(folder, manifest, image)
             return data, package.inspect_package(data)
 

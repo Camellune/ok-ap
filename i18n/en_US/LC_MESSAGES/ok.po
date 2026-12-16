@@ -1447,6 +1447,18 @@ msgid "将删除本地文件。"
 msgstr "Local files will be deleted."
 
 #: src/gui/workshop_dialogs.py
+msgid "沿用原封面（含 ZIP 投稿）"
+msgstr "Keep the original cover, including for ZIP submissions"
+
+#: src/gui/workshop_dialogs.py
+msgid "沿用原封面"
+msgstr "Keep the original cover"
+
+#: src/gui/workshop_dialogs.py
+msgid "无法读取原封面。请重试、选择新封面或清除封面。"
+msgstr "Could not load the original cover. Try again, choose a new cover, or clear it."
+
+#: src/gui/workshop_dialogs.py
 msgid "可选。路线和巡游默认生成地图预览。"
 msgstr "Optional. Routes and patrols get a map preview by default."
 

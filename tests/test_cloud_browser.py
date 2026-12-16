@@ -80,7 +80,7 @@ class BrowserTests(unittest.TestCase):
             patch("src.image.kibo_hunt.time.perf_counter", side_effect=[1, 1.1, 1.2, 1.3]),
         ):
             page.is_closed.return_value = False
-            for expected in ((pin,), (pin,), (pin, field), (pin,)):
+            for expected in ((), (), (pin, field), ()):
                 frame = capture.get_frame()
                 self.assertIsNotNone(frame)
                 self.assertEqual(confirmation.scan(frame, capture), expected)
