@@ -33,7 +33,7 @@ def _load():
 
 BACKPACK_ITEMS, ORDER_DEMANDS = _load()
 
-# A terminal selection identifies the actual backpack stack, including its grade.
+# Exact requests identify a real backpack stack, including its grade.
 # Equipment, construction and currencies use different ID namespaces.
 ITEM_RECIPES = {
     product.item.item_id: recipe
@@ -46,3 +46,24 @@ CRAFTS_BY_BUILDING = defaultdict(dict)
 for _recipe in ITEM_RECIPES.values():
     for _building in _recipe.buildings:
         CRAFTS_BY_BUILDING[_building][_recipe.recipe_id] = _recipe
+
+# Negative keys are requests only. Never put them in a bag scan, a board
+# delivery or the recipe card index. -1 is reserved for elemental particles.
+TERMINAL_RECIPES = ITEM_RECIPES.copy()
+FOOD_PRIORITIES: dict[int, str] = {}
+for _recipe in RECIPES_BY_ID.values():
+    if len(_recipe.products) > 1 and all(ITEM_RECIPES.get(p.item.item_id) is _recipe for p in _recipe.products):
+        for _offset, _priority in enumerate(("high", "low")):
+            _key = -(2 * _recipe.recipe_id + _offset)
+            FOOD_PRIORITIES[_key] = _priority
+            TERMINAL_RECIPES[_key] = _recipe
+
+
+def output_ids(key: int) -> tuple[int, ...]:
+    if key in FOOD_PRIORITIES:
+        return tuple(p.item.item_id for p in TERMINAL_RECIPES[key].products)
+    return (key,)
+
+
+def stock_count(stock, key: int) -> int:
+    return sum(stock.get(i, 0) for i in output_ids(key))

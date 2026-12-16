@@ -3014,3 +3014,15 @@ msgstr "Skipped empty account {idx}/{total}"
 
 msgid "订单预留 {count}"
 msgstr "Reserved for orders: {count}"
+
+msgid "优先高品质食材"
+msgstr "High quality first"
+
+msgid "优先低品质食材"
+msgstr "Low quality first"
+
+msgid "由游戏按优先级选料，成品不限星级，各星级合计入包。"
+msgstr "The game selects ingredients by priority. All star ratings count toward this request."
+
+msgid "优先使用同星食材，必要时精确混星。仅在预览星级符合要求且无升星概率时开工。"
+msgstr "Prefers matching stars and mixes grades when needed. Production starts only if the preview shows the requested stars with no chance of an upgrade."

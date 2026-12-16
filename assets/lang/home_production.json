@@ -39,6 +39,26 @@
       "pattern": "(?i)(?=.*v[ií]nculoestelar)(?=.*(?:incub|eclosion))(?=.*(?:usar|gast|consum|utiliz))"
     }
   },
+  "no_upgrade_chance": {
+    "zh_CN": {
+      "pattern": "升星概率[:：]?无"
+    },
+    "zh_TW": {
+      "pattern": "升星(?:機率|概率)[:：]?無"
+    },
+    "en_US": {
+      "pattern": "(?:star[- ]?up|upgrade|rank[- ]?up)(?:chance|rate)[:：]?none"
+    },
+    "ja_JP": {
+      "pattern": "ランクアップ確率[:：]?無"
+    },
+    "ko_KR": {
+      "pattern": "(?:승급|별등급상승)확률[:：]?없음"
+    },
+    "es_ES": {
+      "pattern": "probabilidadde(?:mejora|subirderango)[:：]?ninguna"
+    }
+  },
   "prefer_low_quality": {
     "zh_CN": {
       "pattern": "(?:优先低品质食材|优先低星(?:级)?食材)"

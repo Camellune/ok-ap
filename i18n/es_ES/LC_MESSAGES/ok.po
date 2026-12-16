@@ -3014,3 +3014,15 @@ msgstr "Se omitió la cuenta vacía {idx}/{total}"
 
 msgid "订单预留 {count}"
 msgstr "Reserva para pedidos: {count}"
+
+msgid "优先高品质食材"
+msgstr "Alta calidad primero"
+
+msgid "优先低品质食材"
+msgstr "Baja calidad primero"
+
+msgid "由游戏按优先级选料，成品不限星级，各星级合计入包。"
+msgstr "El juego elige los ingredientes según la prioridad. Se cuentan los productos de todas las estrellas."
+
+msgid "优先使用同星食材，必要时精确混星。仅在预览星级符合要求且无升星概率时开工。"
+msgstr "Se priorizan los ingredientes con las mismas estrellas y se combinan calidades si hace falta. La producción solo comienza si la vista previa muestra las estrellas solicitadas sin posibilidad de mejora."

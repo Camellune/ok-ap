@@ -28,9 +28,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, stock_count
 from src.data.lang import get_lang_accessor
-from src.gui.home_item_grid import KEY, ItemGrid, item_icon, matches_item
+from src.gui.home_item_grid import KEY, ItemGrid, item_icon, matches_item, priority_names
 from src.home.planner import PARTICLES
 from src.home.terminal import MAX_QUANTITY, Rule, TerminalState, terminal_store
 from src.super_queue.store import RuntimeStore
@@ -68,7 +68,7 @@ def _row(table, key, name, *values, role=None):
         item = QTableWidgetItem(str(value))
         item.setData(KEY, key)
         item.setToolTip(str(value))
-        if not column and key in BACKPACK_ITEMS:
+        if not column and (key in BACKPACK_ITEMS or key in FOOD_PRIORITIES):
             item.setIcon(item_icon(key))
         if column:
             item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -95,6 +95,7 @@ class HomeTerminalTab(CustomTab):
             if item.grade and name.startswith(("普通", "优质", "卓越", "完美", "臻品")):
                 name = name[2:]
             self.names[key] = self.tr(name) + (f"  {item.grade}★" if item.grade else "")
+        self.names.update(priority_names(self))
         self.vBoxLayout.setSpacing(12)
         self.tabs = TabStrip("underline")
         self.tabs.add_tab("inventory", self.tr("终端"))
@@ -338,7 +339,7 @@ class HomeTerminalTab(CustomTab):
                 self.details,
                 key,
                 self._item_name(key),
-                state.stock[key] if key != PARTICLES else "—",
+                stock_count(state.stock, key) if key != PARTICLES else "—",
                 busy or "—",
                 queued or "—",
                 status,
@@ -364,7 +365,7 @@ class HomeTerminalTab(CustomTab):
     def _update_rules(self):
         self.rules.setRowCount(0)
         for key, rule in self.state.rules.items():
-            count = self.state.stock[key] if self.state.updated else "—"
+            count = stock_count(self.state.stock, key) if self.state.updated else "—"
             _row(
                 self.rules,
                 key,
@@ -400,10 +401,12 @@ class HomeTerminalTab(CustomTab):
 
             def filter_choices(text):
                 choices.clear()
-                for k in ITEM_RECIPES:
+                for k in TERMINAL_RECIPES:
                     if k not in self.state.rules and (
                         matches_item(self.names[k], text, chinese=chinese)
-                        or (chinese and matches_item(BACKPACK_ITEMS[k].name, text, chinese=True))
+                        or (
+                            chinese and k in BACKPACK_ITEMS and matches_item(BACKPACK_ITEMS[k].name, text, chinese=True)
+                        )
                     ):
                         choices.addItem(item_icon(k), self.names[k], k)
                 dialog.ok_button.setEnabled(bool(choices.count()))
@@ -445,7 +448,7 @@ class HomeTerminalTab(CustomTab):
 
     def _choose(self, item):
         key = item.data(KEY)
-        if key not in ITEM_RECIPES:
+        if key not in TERMINAL_RECIPES:
             self.message.setText(self.names[key] + "  ·  " + self.tr("此物品没有家园制作配方。"))
             return
         self._choose_quantity(key, 1, False)
@@ -510,6 +513,18 @@ class HomeTerminalTab(CustomTab):
             )
         table.setFixedHeight(min(max(146, self.window().height() - 310), table.rowCount() * 46 + 54))
         dialog.body.addWidget(table)
+        if key in FOOD_PRIORITIES:
+            dialog.body.addWidget(
+                Label(self.tr("由游戏按优先级选料，成品不限星级，各星级合计入包。"), "secondary", word_wrap=True)
+            )
+        elif len(TERMINAL_RECIPES[key].products) > 1:
+            dialog.body.addWidget(
+                Label(
+                    self.tr("优先使用同星食材，必要时精确混星。仅在预览星级符合要求且无升星概率时开工。"),
+                    "secondary",
+                    word_wrap=True,
+                )
+            )
         if needs_refresh:
             dialog.body.addWidget(Label(self.tr("请先更新背包库存。"), "secondary"))
             dialog.ok_button.setText(self.tr("更新背包库存"))

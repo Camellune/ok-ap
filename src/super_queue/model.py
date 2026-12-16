@@ -125,9 +125,13 @@ class Member:
             raise ValueError("Invalid folder")
         if self.kind == "order":
             quantity = self.options.get("quantity", 1)
+            if not self.target.isdecimal():
+                from src.data.home_orders import FOOD_PRIORITIES
+
+                if self.target not in map(str, FOOD_PRIORITIES):
+                    raise ValueError("Invalid order")
             if (
-                not self.target.isdecimal()
-                or type(quantity) is not int
+                type(quantity) is not int
                 or not 1 <= quantity <= 99999
                 or type(self.options.get("kiln", False)) is not bool
             ):

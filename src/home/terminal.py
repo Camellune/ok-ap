@@ -16,7 +16,7 @@ from PySide6.QtCore import QLockFile
 
 from src.core.user_data import HOME_TERMINAL_FILE
 from src.data.home_buildings import HomeBuilding
-from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, output_ids, stock_count
 from src.home.planner import PARTICLES, Order, Plan, plan_items
 
 MAX_QUANTITY = 99999
@@ -107,7 +107,12 @@ class TerminalState:
         return [r for r in self.requests if r.remaining]
 
     def request(self, item, quantity, source="manual", *, kiln=False):
-        if item not in ITEM_RECIPES or type(quantity) is not int or quantity <= 0:
+        if (
+            item not in TERMINAL_RECIPES
+            or (source == "board" and item in FOOD_PRIORITIES)
+            or type(quantity) is not int
+            or quantity <= 0
+        ):
             raise ValueError("Invalid crafting request")
         self.requests.append(Request(item, quantity, source, kiln=kiln))
 
@@ -124,15 +129,24 @@ class TerminalState:
         self.updated = time.time()
         self.stale = False
         gains = +self.delta
-        if verified_only:
-            # Following a trip away from home, incidental gains cannot discharge a pending order.
-            gains = Counter({k: n for k, n in self.running.items() if gains[k] == n})
-        credits = gains.copy()
-        # An unacknowledged click stays reserved until a real increase or explicit cancellation.
+        credits = Counter()
+        # A priority batch may arrive in several real stacks. Assign those
+        # gains once, before making any remaining gains available to requests.
         for active in (self.running, self.uncertain):
-            received = active & gains
-            active -= received
-            gains -= received
+            if verified_only and active is self.uncertain:
+                continue
+            for key in sorted(active, key=lambda k: k in FOOD_PRIORITIES):
+                if verified_only and stock_count(gains, key) != active[key]:
+                    continue
+                for actual in output_ids(key):
+                    received = min(active[key], gains[actual])
+                    active[key] -= received
+                    gains[actual] -= received
+                    credits[key] += received
+                if not active[key]:
+                    del active[key]
+        if not verified_only:
+            credits.update(gains)
         # Attribute each unit to at most one request, in confirmation order.
         if not self.running:
             self.slots.clear()
@@ -141,11 +155,10 @@ class TerminalState:
             # A new inventory baseline invalidates the old slot evidence.
             self.slots.clear()
             self.next_check = 0
-        gains = credits
         for request in self.requests:
-            n = min(request.remaining, gains[request.item])
+            n = min(request.remaining, credits[request.item])
             request.done += n
-            gains[request.item] -= n
+            credits[request.item] -= n
         self.requests = self.pending
 
     def replenish(self, issued: set[int]):
@@ -154,12 +167,19 @@ class TerminalState:
             return
         busy = {r.item for r in self.pending} | self.running.keys() | self.uncertain.keys()
         for item, rule in self.rules.items():
-            if rule.enabled and item not in issued and item not in busy and self.stock[item] < rule.threshold:
+            if (
+                rule.enabled
+                and item not in issued
+                and item not in busy
+                and stock_count(self.stock, item) < rule.threshold
+            ):
                 self.request(item, rule.quantity, "rule", kiln=rule.kiln)
                 issued.add(item)
 
     def order(self, targets, *, kiln, followup=()):
         """Reserve the board's full demand but issue only the uncovered quantities."""
+        if any(key not in BACKPACK_ITEMS for key in targets):
+            raise ValueError("Invalid delivery item")
         self.delivery = Counter(targets)
         self.delivery_orders = list(followup)
         self.deliver_after = len(self.delivery_orders)
@@ -184,7 +204,9 @@ class TerminalState:
         plan = Plan()
         # Plan whole groups when possible so flexible ingredients never take a
         # mandatory stack. A blocked request must not starve independent work.
-        pending = self.pending
+        # The per-request fallback must give fixed ingredients the same
+        # precedence as the combined plan, even if another request is blocked.
+        pending = sorted(self.pending, key=lambda r: r.item in FOOD_PRIORITIES)
         groups = [(r.kiln, [Order(r.item, r.remaining)]) for r in pending]
         if pending and len({r.kiln for r in pending}) == 1:
             combined = plan_items([o for _, orders in groups for o in orders], available, kiln=pending[0].kiln)
@@ -284,18 +306,18 @@ class TerminalStore:
                 or not isinstance(state.receipts, dict)
                 or any(not isinstance(v, str) for v in state.receipts.values())
                 or not isinstance(state.issued, list)
-                or any(k not in ITEM_RECIPES for k in state.issued)
+                or any(k not in TERMINAL_RECIPES for k in state.issued)
                 or type(state.next_check) not in (int, float)
                 or not math.isfinite(state.next_check)
                 or state.next_check < 0
                 or any(
-                    row.item not in ITEM_RECIPES
+                    row.item not in TERMINAL_RECIPES
                     or not _valid_amount(row.quantity)
                     or type(row.observed) is not int
                     or not 0 <= row.observed <= row.quantity
                     or type(row.index) is not int
                     or not 0 <= row.index < 4
-                    or HomeBuilding(row.building) not in ITEM_RECIPES[row.item].buildings
+                    or HomeBuilding(row.building) not in TERMINAL_RECIPES[row.item].buildings
                     or not all(
                         type(v) in (float, int) and math.isfinite(v) and v >= 0 for v in (row.started, row.baseline)
                     )
@@ -309,7 +331,7 @@ class TerminalStore:
                     )
                 )
                 or any(
-                    k not in ITEM_RECIPES
+                    k not in TERMINAL_RECIPES
                     or not _valid_amount(v.threshold)
                     or not _valid_amount(v.quantity)
                     or type(v.enabled) is not bool
@@ -317,7 +339,8 @@ class TerminalStore:
                     for k, v in state.rules.items()
                 )
                 or any(
-                    r.item not in ITEM_RECIPES
+                    r.item not in TERMINAL_RECIPES
+                    or (r.source == "board" and r.item in FOOD_PRIORITIES)
                     or type(r.quantity) is not int
                     or type(r.done) is not int
                     or type(r.kiln) is not bool
@@ -329,8 +352,13 @@ class TerminalStore:
                 )
                 or any(k not in BACKPACK_ITEMS or type(v) is not int for k, v in state.delta.items())
                 or any(
-                    k not in BACKPACK_ITEMS or type(v) is not int or v < 0
-                    for table in (state.stock, state.running, state.uncertain, state.delivery)
+                    k not in allowed or type(v) is not int or v < 0
+                    for table, allowed in (
+                        (state.stock, BACKPACK_ITEMS),
+                        (state.delivery, BACKPACK_ITEMS),
+                        (state.running, TERMINAL_RECIPES),
+                        (state.uncertain, TERMINAL_RECIPES),
+                    )
                     for k, v in table.items()
                 )
             ):

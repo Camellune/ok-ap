@@ -11,6 +11,7 @@ from src.image.home_items import color_error, crop, detail_area, item_score, ite
 
 # All dimensions refer to a 1080p game frame, including the transparent margin of the texture.
 INGREDIENT_COUNTS = ((0.676, 0.373), (0.703, 0.469), (0.777, 0.496), (0.840, 0.489))
+_INGREDIENT_STARS = ((1298, 380), (1350, 485), (1492, 515), (1611, 503))
 RECIPE_GRID = (0.245, 0.155, 0.627, 0.861)
 _DETAIL = (1573, 311, 144)
 _INGREDIENTS = ((1298, 361, 66), (1349, 466, 66))
@@ -138,7 +139,9 @@ def material_choice_info(frame):
 
 def material_slot_selected(frame, x: int) -> bool:
     """Check the gold top border of the requested slot on a 1920×1080 picker frame."""
-    strip = frame[354:397, x - 36 : x + 36]
+    # Golden ingredients (notably new moon potatoes) can fill the width of
+    # the swatch from y=391 down, even on an unselected card.
+    strip = frame[360:378, x - 36 : x + 36]
     hsv = cv2.cvtColor(strip, cv2.COLOR_BGR2HSV)
     gold = cv2.inRange(hsv, np.array([12, 32, 190]), np.array([35, 255, 255]))
     return bool((gold > 0).mean(axis=1).max() > 0.5)
@@ -162,6 +165,24 @@ def product_grade(frame) -> int:
         return 0
     first = 69 - (grade - 1) * 19.4 / 2
     return grade if all(abs(x - (first + i * 19.4)) <= 3 for i, x in enumerate(centers)) else 0
+
+
+def ingredient_grade(frame, index: int) -> int:
+    """Read the small star row on a selected ingredient, never inferring it from the dish."""
+    cx, cy = _INGREDIENT_STARS[index]
+    strip = crop(frame, (cx - 30) / 1920, (cy - 10) / 1080, (cx + 30) / 1920, (cy + 10) / 1080)
+    cores = cv2.inRange(cv2.resize(strip, (60, 20)), np.array([211, 211, 211]), np.array([255, 255, 255]))
+    _, _, shapes, _ = cv2.connectedComponentsWithStats(cores)
+    centers = sorted(
+        x + w / 2
+        for x, y, w, h, area in shapes[1:]
+        if 3 <= w <= 10 and 4 <= h <= 12 and 10 <= area <= 50 and abs(y + h / 2 - 10) <= 2
+    )
+    grade = len(centers)
+    if not 1 <= grade <= 5:
+        return 0
+    first = 30 - (grade - 1) * 9.3 / 2
+    return grade if all(abs(x - (first + i * 9.3)) <= 2.5 for i, x in enumerate(centers)) else 0
 
 
 def has_red_ingredient_count(frame):

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication
 
 from src.config import config
 from src.core.base_game_task import BaseGameTask
-from src.data.home_orders import ITEM_RECIPES
+from src.data.home_orders import FOOD_PRIORITIES, ITEM_RECIPES
 from src.gui.super_queue_tab import MemberDialog, SuperQueueTab
 from src.home.orders.board import BoardScan
 from src.home.planner import Order
@@ -179,6 +179,17 @@ class HostCase(QueueFixture):
         self.host._run_member(q.acquire(self.member.id, now + 80))
         self.assertFalse(q.state.runs)
         self.assertEqual(q.state.history[self.member.id].result, "skipped")
+
+    def test_priority_order_keeps_its_mode_and_quantity_when_passed_to_terminal(self):
+        item = next(iter(FOOD_PRIORITIES))
+        order = Member("order", str(item), options={"quantity": 2})
+        self.host.pending_plan = Plan((order,))
+        self.host.trial = True
+        self.host.run()
+        (request,) = self.home.read().pending
+        self.assertEqual((request.item, request.quantity, request.owner), (item, 2, order.id))
+        with self.assertRaises(ValueError):
+            Member("order", "-1")
 
     def test_queue_orders_are_local_and_trial_preserves_state(self):
         order = Member("order", str(ITEM))
@@ -392,6 +403,11 @@ class GuiCase(QueueFixture):
         self.tab.set_plan(
             Plan((self.member, Member("order", str(ITEM)), Member("patrol", "missing", schedule=Schedule())))
         )
+
+    def test_terminal_targets_include_game_priorities(self):
+        choices = self.tab.choices("order")
+        for key, mode in FOOD_PRIORITIES.items():
+            self.assertIn("优先高品质食材" if mode == "high" else "优先低品质食材", choices[str(key)])
 
     def test_failed_trial_requires_review_without_overwriting_normal_run(self):
         self.runtime.save(State(Plan((self.member,)), device="pc"))

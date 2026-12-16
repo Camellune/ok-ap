@@ -6,6 +6,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 
 from src.data.home_buildings import HomeBuilding
+from src.data.home_orders import FOOD_PRIORITIES, output_ids
 from src.data.page import page_home
 from src.home.buildings import BuildingNavigator
 from src.home.harvest import claim_home
@@ -129,8 +130,21 @@ class TerminalRunner:
         """Use only inputs physically present in this snapshot. Fill free slots before scanning again."""
         # Never consume and produce the same item between two scans. Only its
         # net change would be observable, hiding completed batches.
-        products = {job.item for job in jobs}
-        pending = [j for j in jobs if all(key not in products for key, _ in j.inputs)]
+        fixed = [j for j in jobs if j.item not in FOOD_PRIORITIES]
+        products = {j.item for j in fixed}
+        pending = [j for j in fixed if all(key not in products for key, _ in j.inputs)]
+        # Native priorities operate on the game's entire stock. Run competing
+        # fixed batches first, then replan after collection. Keep the planned
+        # order when a priority request spans several ingredient grades.
+        occupied = products | {key for job in fixed for key, _ in job.inputs}
+        for job in jobs:
+            if job.item not in FOOD_PRIORITIES:
+                continue
+            affected = set(output_ids(job.item))
+            affected.update(o.item.item_id for s in job.recipe.ingredients if s.affects_quality for o in s.options)
+            if occupied.isdisjoint(affected):
+                pending.append(job)
+            occupied.update(affected)
         active = defaultdict(list)
         full = set()
         for _ in self.task.loop(3600, yield_frame=False):

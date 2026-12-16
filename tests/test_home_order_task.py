@@ -7,7 +7,7 @@ import cv2
 
 from src.config import config
 from src.data.home_buildings import HOME_DIR, HomeBuilding
-from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES, ORDER_DEMANDS
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, ITEM_RECIPES, ORDER_DEMANDS, output_ids
 from src.data.lang import get_lang_accessor
 from src.home.buildings import BuildingNavigator
 from src.home.inventory import COMPASS_NAMES, HomeInventory
@@ -19,7 +19,14 @@ from src.home.workshop import Running, Workshop
 from src.image.home_inventory import TABS, active_tab, backpack_tab, grid
 from src.image.home_items import reference_frame
 from src.image.home_order_board import board_row
-from src.image.home_recipes import find_recipe_cards, matches_recipe_detail, material_choice_info, product_grade
+from src.image.home_recipes import (
+    find_recipe_cards,
+    ingredient_grade,
+    matches_recipe_detail,
+    material_choice_info,
+    material_slot_selected,
+    product_grade,
+)
 from src.tasks.onetime.home_order_task import HomeOrderTask
 from tests.test_home_fixtures import fixture_frame, screen_executor
 
@@ -112,6 +119,32 @@ class OrderPlanningTests(unittest.TestCase):
 
 
 class BoardAndInventoryTests(unittest.TestCase):
+    def test_ingredient_rows_and_chance_are_independent_of_the_output_stars(self):
+        task = HomeOrderTask(screen_executor(), Mock())
+        task.lang = get_lang_accessor("zh_CN")
+        panel = ProductionPanel(BuildingNavigator(task), HomeBuilding.COOKING_POT)
+        for name, grades, product, exact in (
+            ("stew5345", "5345", 4, True),
+            ("stew2453", "2453", 3, False),
+            ("stew3524", "3524", 3, False),
+            ("stew4232", "4232", 2, False),
+            ("stew5111", "5111", 1, False),
+            ("stew1111", "1111", 1, True),
+            ("granary5554", "5554", 4, False),
+        ):
+            frame = fixture_frame(name + ".png", 1250, 350)
+            with self.subTest(name=name):
+                self.assertEqual(panel.no_upgrade_chance(frame), exact)
+            for height in (720, 900, 1080, 1440, 2160):
+                with self.subTest(name=name, height=height):
+                    scaled = cv2.resize(
+                        frame,
+                        (height * 16 // 9, height),
+                        interpolation=cv2.INTER_AREA if height < 1080 else cv2.INTER_LINEAR,
+                    )
+                    self.assertEqual([ingredient_grade(scaled, i) for i in range(4)], list(map(int, grades)))
+                    self.assertEqual(product_grade(scaled), product)
+
     def test_backpack_retries_missed_click_only_on_a_fresh_menu_frame(self):
         task = Mock()
         menu = object()
@@ -225,6 +258,15 @@ class BoardAndInventoryTests(unittest.TestCase):
         self.assertTrue(find_recipe_cards(f, mirror, kiln))
         self.assertTrue(matches_recipe_detail(f, mirror, kiln))
         self.assertFalse(matches_recipe_detail(f, ITEM_RECIPES[303007], kiln))
+
+    def test_gold_potato_art_is_not_a_selection_border(self):
+        picker = fixture_frame("potato_picker.png", 595, 350)
+        for h in (720, 900, 1080, 1440, 2160):
+            frame = reference_frame(cv2.resize(picker, (h * 16 // 9, h)))
+            self.assertEqual(
+                [material_slot_selected(frame, x) for x in (657, 805, 953, 1101, 1249)],
+                [True, False, False, False, False],
+            )
 
     def test_wood_picker_uses_the_intended_item(self):
         frame = fixture_frame("wood.jpg", 300, 246)
@@ -342,15 +384,31 @@ class BoardAndInventoryTests(unittest.TestCase):
 
 
 class ScheduleTests(unittest.TestCase):
+    def test_dropped_ingredient_click_retries_only_on_the_open_picker(self):
+        picker = fixture_frame("ja_material_choice.jpg", 300, 246)
+        task = Mock()
+        panel = ProductionPanel(BuildingNavigator(task), HomeBuilding.COOKING_SHOP)
+        task.active_time.side_effect = [0, 0.6, 1.5]
+        task.loop.side_effect = [[picker, picker, picker, picker], [picker]]
+        panel.on_recipe = Mock(return_value=True)
+        with (
+            patch("src.home.workshop.material_choice_info", side_effect=[None, True, True, True]),
+            patch("src.home.workshop.material_slot_selected", side_effect=[False, False, True]),
+        ):
+            Workshop(panel)._select(805, ITEM_RECIPES[9004202])
+        self.assertEqual([c.args for c in task.click.call_args_list], [(805 / 1920, 420 / 1080)] * 2 + [(0.729, 0.694)])
+
     def test_stew_starts_only_after_two_matching_one_star_previews(self):
         task = Mock()
         panel = ProductionPanel(BuildingNavigator(task), HomeBuilding.COOKING_SHOP)
-        one = fixture_frame("food_grade_1.png", 1492, 348)
+        one = fixture_frame("stew1111.png", 1250, 350)
         three = fixture_frame("food_grade_3.png", 1492, 348)
         panel.wait_queue = Mock(return_value=(one, 4))
         panel.open_recipe = Mock(return_value=one)
         panel.refresh_quality = Mock(return_value=one)
         panel.on_recipe = Mock(return_value=True)
+        panel.no_upgrade_chance = Mock(return_value=True)
+        panel.has_red_ingredient_count = Mock(return_value=False)
         panel.count_idle_slots = Mock(return_value=4)
         panel._quantity = Mock(return_value=1)
         task.loop.side_effect = [[one, three, one], [one, one]]
@@ -367,6 +425,39 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual(running.batch, job)
         reserve.assert_called_once_with(1)
         self.assertEqual([c.args for c in task.click.call_args_list], [(0.765, 0.762), (0.820, 0.839)])
+
+    def test_fixed_batch_checks_every_slot_and_zero_chance_even_when_product_matches(self):
+        frame = fixture_frame("stew1111.png", 1250, 350)
+        changed = fixture_frame("stew5111.png", 1250, 350)
+        panel = Mock()
+        panel.wait_queue.return_value = frame, 4
+        panel.refresh_quality.return_value = frame
+        job = Batch(9001401, 1, ((1400501, 2), (1400401, 4), (1400301, 2), (400601, 2)))
+        Workshop(panel).enqueue(job)
+        verify = panel.start_batch.call_args.kwargs["selection_ok"]
+        panel.no_upgrade_chance.return_value = True
+        self.assertFalse(verify(changed))
+        self.assertTrue(verify(frame))
+        panel.no_upgrade_chance.return_value = False
+        self.assertFalse(verify(frame))
+
+    def test_game_priority_resets_stale_manual_selection_and_accepts_promotion(self):
+        frame = fixture_frame("stew5111.png", 1250, 350)
+        panel = Mock()
+        panel.wait_queue.return_value = frame, 4
+        high = next(k for k, v in FOOD_PRIORITIES.items() if v == "high" and 9001401 in output_ids(k))
+        job = Batch(high, 1, ((1400505, 2), (1400401, 4), (1400301, 2), (400601, 2)))
+        worker = Workshop(panel)
+        with patch.object(worker, "_picker") as pick:
+            worker.enqueue(job)
+        pick.assert_not_called()
+        panel.refresh_quality.assert_called_once_with(job.recipe, "high", force=True)
+        verify = panel.start_batch.call_args.kwargs["selection_ok"]
+        panel._quality_control.return_value = "high", 0, 0
+        self.assertTrue(verify(frame))
+        panel.no_upgrade_chance.assert_not_called()
+        panel._quality_control.return_value = "low", 0, 0
+        self.assertFalse(verify(frame))
 
     def test_full_queue_is_skipped_without_opening_recipes(self):
         panel = Mock()

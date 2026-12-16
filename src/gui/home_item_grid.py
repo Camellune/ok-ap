@@ -8,7 +8,7 @@ from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import QFont, QIcon, QPainter, QPen
 from PySide6.QtWidgets import QListView, QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate
 
-from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, TERMINAL_RECIPES, output_ids
 
 KEY = Qt.ItemDataRole.UserRole
 
@@ -47,9 +47,18 @@ def matches_item(name, query, *, chinese):
     return False
 
 
-@lru_cache(maxsize=600)
+def priority_names(widget):
+    high = widget.tr("优先高品质食材")
+    low = widget.tr("优先低品质食材")
+    return {
+        key: widget.tr(TERMINAL_RECIPES[key].name) + " · " + (high if priority == "high" else low)
+        for key, priority in FOOD_PRIORITIES.items()
+    }
+
+
+@lru_cache(maxsize=640)
 def item_icon(key):
-    return QIcon(str(BACKPACK_ITEMS[key].icon))
+    return QIcon(str(BACKPACK_ITEMS[output_ids(key)[0]].icon))
 
 
 class _StackDelegate(QStyledItemDelegate):
@@ -84,9 +93,11 @@ class _StackDelegate(QStyledItemDelegate):
                 rect, align, painter.fontMetrics().elidedText(text, Qt.TextElideMode.ElideRight, rect.width())
             )
 
-        if key in ITEM_RECIPES:
+        if key in TERMINAL_RECIPES:
             label(QRect(box.right() - 21, y + 3, 18, 18), "+", "accent", 16, True)
-        if grade := BACKPACK_ITEMS[key].grade:
+        if key in FOOD_PRIORITIES:
+            name, _, craft = name.rpartition(" · ")
+        elif grade := BACKPACK_ITEMS[key].grade:
             # Keep grades visible even when a localized item name has to be elided.
             name = name.removesuffix(f"  {grade}★")
             label(QRect(box.right() - 24, y + 25, 24, 18), f"{grade}★", "warning", 11, True)
@@ -100,7 +111,7 @@ class _StackDelegate(QStyledItemDelegate):
                 Qt.AlignmentFlag.AlignLeft,
             )
         label(box.adjusted(5, 59, -5, -27), name, "text", 13)
-        if count or key not in ITEM_RECIPES:
+        if count or key not in TERMINAL_RECIPES:
             label(box.adjusted(3, 80, -3, -5), f"{count:,}" if count is not None else "—", "text_secondary", 13, True)
         else:
             label(box.adjusted(3, 80, -3, -5), craft, "accent", 12, True)
@@ -143,13 +154,15 @@ class ItemGrid(QListWidget):
 
     def populate(self, names, state, craft, inventory):
         self.clear()
-        for key in sorted(names, key=lambda k: (-state.stock[k], k not in ITEM_RECIPES)):
+        for key in sorted(names, key=lambda k: (-state.stock[k], k not in TERMINAL_RECIPES)):
             count = state.stock[key] if state.updated else None
             item = QListWidgetItem(names[key])
             item.setData(KEY, key)
             item.setData(KEY + 1, (count, state.delta[key], craft))
-            tip = [names[key], inventory + "  " + (str(count) if count is not None else "—")]
-            if key in ITEM_RECIPES:
+            tip = [names[key]]
+            if key not in FOOD_PRIORITIES:
+                tip.append(inventory + "  " + (str(count) if count is not None else "—"))
+            if key in TERMINAL_RECIPES:
                 tip.append(craft)
             item.setToolTip("  ·  ".join(tip))
             self.addItem(item)
@@ -160,11 +173,13 @@ class ItemGrid(QListWidget):
             item = self.item(row)
             key = item.data(KEY)
             visible = (
-                (mode != 1 or key in ITEM_RECIPES)
+                (mode != 1 or key in TERMINAL_RECIPES)
                 and (mode != 2 or bool(item.data(KEY + 1)[0]))
                 and (
                     matches_item(item.text(), text, chinese=chinese)
-                    or (chinese and matches_item(BACKPACK_ITEMS[key].name, text, chinese=True))
+                    or (
+                        chinese and key in BACKPACK_ITEMS and matches_item(BACKPACK_ITEMS[key].name, text, chinese=True)
+                    )
                 )
             )
             item.setHidden(not visible)

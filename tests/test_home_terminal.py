@@ -19,7 +19,7 @@ from PySide6.QtCore import QCoreApplication, QEvent, Qt
 from PySide6.QtWidgets import QApplication, QLineEdit
 
 from src.config import config
-from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, ITEM_RECIPES, TERMINAL_RECIPES, output_ids
 from src.gui.home_item_grid import KEY, matches_item
 from src.gui.home_terminal_tab import HomeTerminalTab
 from src.home.orders.board import BoardScan
@@ -35,9 +35,128 @@ from src.tasks.onetime.home_order_task import HomeOrderTask
 
 WOOD, BOARD, CARVING = 300000, 350000, 1200001
 STONE, BRICK = 301000, 351000
+MEATBALLS = 9004201
+HIGH, LOW = (
+    next(k for k, v in FOOD_PRIORITIES.items() if v == mode and MEATBALLS in output_ids(k)) for mode in ("high", "low")
+)
 
 
 class TerminalPlanningTests(unittest.TestCase):
+    def test_only_graded_recipes_offer_two_priorities_without_creating_stacks(self):
+        recipes = {r.recipe_id for r in ITEM_RECIPES.values() if len(r.products) > 1}
+        self.assertEqual(len(FOOD_PRIORITIES), 2 * len(recipes))
+        self.assertEqual(set(FOOD_PRIORITIES).intersection(BACKPACK_ITEMS), set())
+        for mode in ("high", "low"):
+            self.assertEqual({TERMINAL_RECIPES[k].recipe_id for k, v in FOOD_PRIORITIES.items() if v == mode}, recipes)
+        for key in FOOD_PRIORITIES:
+            self.assertTrue(all(ITEM_RECIPES[k] is TERMINAL_RECIPES[key] for k in output_ids(key)))
+
+    def test_exact_weighted_average_prefers_matching_stacks_then_splits(self):
+        same = {1400504: 2, 1400404: 4, 1400304: 2, 400604: 2}
+        mixed = {1400505: 2, 1400403: 4, 1400304: 2, 400605: 2}
+        stock = Counter(same) + Counter(mixed)
+        self.assertEqual(plan_items([Order(9001404, 1)], stock).used, same)
+        plan = plan_items([Order(9001404, 2)], stock)
+        self.assertEqual(plan.jobs, [Batch(9001404, 1, tuple(row.items())) for row in (same, mixed)])
+        self.assertEqual(plan.used, stock)
+        self.assertFalse(plan.missing)
+        # The panel shows three stars for 3.6, with a chance to promote.
+        self.assertTrue(plan_items([Order(9001403, 1)], {1400502: 2, 1400404: 4, 1400305: 2, 400603: 2}).missing)
+
+    def test_ungraded_sides_are_required_but_excluded_from_the_average(self):
+        stock = {1400603: 4, 1400104: 6, 1400205: 4, 308000: 1}
+        self.assertEqual(plan_items([Order(9002604, 1)], stock).used, stock)
+        stock.pop(308000)
+        self.assertEqual(plan_items([Order(9002604, 1)], stock).missing, {308000: 1})
+
+    def test_two_complementary_mixtures_can_replace_a_stranded_same_grade_batch(self):
+        stock = {400201: 1, 400202: 1, 400501: 1, 400502: 1, 400702: 1, 400703: 2}
+        plan = plan_items([Order(9004202, 2)], stock)
+        self.assertFalse(plan.missing)
+        self.assertEqual(plan.used, Counter(stock) - Counter({400702: 1}))
+        self.assertEqual(plan.production, {9004202: 2})
+
+    def test_tight_four_slot_inventory_uses_all_twenty_exact_servings(self):
+        # Each row is the count of full servings available per grade.
+        stock = {}
+        for base, cost, counts in (
+            (1400500, 2, (3, 5, 5, 2, 5)),
+            (1400400, 4, (1, 4, 10, 5, 0)),
+            (1400300, 2, (3, 5, 9, 3, 0)),
+            (400600, 2, (3, 3, 2, 6, 6)),
+        ):
+            stock.update({base + i: cost * n for i, n in enumerate(counts, 1) if n})
+        plan = plan_items([Order(9001403, 20)], stock)
+        self.assertFalse(plan.missing)
+        self.assertEqual(plan.used, stock)
+        self.assertEqual(plan.production, {9001403: 20})
+        for batch in plan.jobs:
+            self.assertEqual(sum(BACKPACK_ITEMS[k].grade * cost for k, cost in batch.inputs), 3 * 10)
+
+    def test_game_priority_uses_ready_flour_before_requesting_more_from_the_mill(self):
+        bread = next(k for k, v in FOOD_PRIORITIES.items() if v == "high" and 9000101 in output_ids(k))
+        plan = plan_items([Order(bread, 2)], {1400105: 6, 1400102: 6, 400105: 18})
+        self.assertEqual(plan.used, {1400105: 6, 1400102: 6})
+        self.assertEqual(plan.production, {bread: 2})
+        self.assertEqual(plan_items([Order(bread, 1)], {400103: 18}).production, {1400103: 6, bread: 1})
+
+    def test_mixed_recipe_can_mill_and_must_reserve_raw_ingredients_once(self):
+        stock = {400701: 6, 400204: 4}
+        self.assertEqual(plan_items([Order(9001703, 1)], stock).production, {1400301: 2, 9001703: 1})
+        self.assertFalse(plan_items([Order(9001703, 1)], stock).missing)
+        stock = {400701: 6, 306000: 2, 360005: 1}
+        self.assertEqual(plan_items([Order(9005801, 1)], stock).missing, {400701: 2})
+        stock[400701] = 8
+        self.assertFalse(plan_items([Order(9005801, 1)], stock).missing)
+
+    def test_priority_consumes_ready_stacks_in_game_order(self):
+        low = {400201: 1, 400501: 1, 400701: 1}
+        high = {400205: 1, 400503: 1, 400704: 1}
+        stock = low | high
+        for key, first, second in [(HIGH, high, low), (LOW, low, high)]:
+            plan = plan_items([Order(key, 2)], stock)
+            self.assertEqual(plan.jobs, [Batch(key, 1, tuple(s.items())) for s in (first, second)])
+            self.assertFalse(plan.missing)
+            self.assertEqual(plan.used, stock)
+        self.assertEqual(plan_items([Order(LOW, 1), Order(MEATBALLS, 1)], stock).jobs[-1].inputs, tuple(high.items()))
+        state = TerminalState()
+        state.snapshot(stock)
+        for key in (LOW, CARVING, MEATBALLS):
+            state.request(key, 1)
+        self.assertEqual(state.schedule().production, {MEATBALLS: 1, LOW: 1})
+
+    def test_mixed_grades_are_credited_only_once_to_the_active_priority(self):
+        state = TerminalState()
+        state.snapshot({MEATBALLS: 7})
+        state.request(MEATBALLS, 1)
+        state.request(HIGH, 3)
+        state.request(LOW, 1)
+        state.running[HIGH] = 3
+        state.snapshot({MEATBALLS: 8, 9004204: 2})
+        self.assertEqual([r.item for r in state.pending], [MEATBALLS, LOW])
+        self.assertFalse(state.running)
+        self.assertEqual(state.delta, {MEATBALLS: 1, 9004204: 2})
+        state.snapshot({MEATBALLS: 9, 9004204: 3})
+        self.assertEqual([r.item for r in state.pending], [LOW])
+        state.uncertain[LOW] = 1
+        state.snapshot({MEATBALLS: 9, 9004204: 4})
+        self.assertFalse(state.pending or state.uncertain)
+
+    def test_priority_threshold_uses_all_grades_but_resume_requires_exact_total(self):
+        state = TerminalState()
+        state.rules[HIGH] = Rule(5, 2)
+        state.snapshot({MEATBALLS: 2, 9004205: 3})
+        state.replenish(set())
+        self.assertFalse(state.pending)
+        state.snapshot({MEATBALLS: 1, 9004205: 3})
+        state.replenish(set())
+        self.assertEqual(state.pending[0].item, HIGH)
+        state.running[HIGH] = 2
+        state.snapshot({MEATBALLS: 2, 9004205: 5}, verified_only=True)
+        self.assertEqual(state.running, {HIGH: 2})
+        state.snapshot({MEATBALLS: 3, 9004205: 6}, verified_only=True)
+        self.assertFalse(state.running or state.pending)
+
     def test_all_backpack_outputs_are_selectable_including_variants(self):
         self.assertEqual(len(ITEM_RECIPES), 324)
         for key, recipe in ITEM_RECIPES.items():
@@ -144,6 +263,24 @@ class TerminalPlanningTests(unittest.TestCase):
 
 
 class StoreTests(unittest.TestCase):
+    def test_priority_is_a_request_only_never_inventory_or_a_board_item(self):
+        with self.store.edit() as state:
+            state.snapshot({MEATBALLS: 4})
+            state.rules[LOW] = Rule(8, 1)
+            state.issued = [LOW]
+            state.request(LOW, 1)
+            state.uncertain[LOW] = 1
+        self.assertEqual(self.store.read(), state)
+        with self.assertRaises(ValueError):
+            state.snapshot({HIGH: 1})
+        with self.assertRaises(ValueError):
+            state.request(HIGH, 1, "board")
+        data = json.loads(self.store.path.read_text(encoding="utf-8"))
+        for key in ("stock", "delta", "delivery"):
+            self.store.path.write_text(json.dumps(data | {key: {HIGH: 1}}), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                self.store.read()
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
@@ -252,6 +389,21 @@ class RunnerTests(unittest.TestCase):
         self.assertFalse(result.pending)
         self.assertFalse(result.running)
         self.assertEqual(result.delta, {BOARD: -5, CARVING: 1})
+
+    def test_replan_native_selection_after_fixed_batch_and_each_grade_change(self):
+        with self.store.edit() as state:
+            state.snapshot({400201: 2, 400501: 2, 400701: 2, 400205: 2, 400503: 2, 400704: 2})
+            state.request(HIGH, 3)
+            state.request(MEATBALLS, 1)
+        self.scan.side_effect = [
+            {400201: 1, 400501: 1, 400701: 1, 400205: 2, 400503: 2, 400704: 2, MEATBALLS: 1},
+            {400201: 1, 400501: 1, 400701: 1, MEATBALLS: 1, 9004204: 2},
+            {MEATBALLS: 2, 9004204: 2},
+        ]
+        self.runner.run()
+        self.assertEqual(self.started, [(MEATBALLS, 1), (HIGH, 2), (HIGH, 1)])
+        self.assertEqual(self.scan.call_count, 3)
+        self.assertFalse(self.store.read().pending)
 
     def test_manual_refresh_collects_before_one_scan_and_applies_rules(self):
         with self.store.edit() as state:
@@ -581,12 +733,33 @@ class TerminalGuiTests(unittest.TestCase):
         self.assertIn("HomeProductionTask", [task[1] for task in config["onetime_tasks"]])
         self.assertEqual(self.tab.tabs.keys(), ["inventory", "details", "rules"])
         grid = self.tab.grid
-        self.assertEqual(grid.count(), len(BACKPACK_ITEMS))
+        self.assertEqual(grid.count(), len(BACKPACK_ITEMS) + len(FOOD_PRIORITIES))
         self.assertGreaterEqual(grid.visualItemRect(grid.item(0)).height(), 100)
         self.tab.search.setText("ruanmub")
         found = {grid.item(i).data(KEY) for i in range(grid.count()) if not grid.item(i).isHidden()}
         self.assertIn(BOARD, found)
         self.assertNotIn(WOOD, found)
+
+    def test_priority_entries_are_searchable_craftable_and_have_no_fake_stock(self):
+        grid = self.tab.grid
+        self.assertIn("优先高品质食材", self.tab.names[HIGH])
+        self.assertIn("优先低品质食材", self.tab.names[LOW])
+        self.assertEqual(grid.filter_items("星临者素肉丸", True, 1), 7)
+        self.assertEqual(grid.filter_items("星临者素肉丸", True, 2), 0)
+        item = next(grid.item(i) for i in range(grid.count()) if grid.item(i).data(KEY) == HIGH)
+        self.assertNotIn("★", item.text())
+        with patch.object(self.tab, "_choose_quantity") as choose:
+            self.tab._choose(item)
+        choose.assert_called_once_with(HIGH, 1, False)
+        with self.store.edit() as state:
+            state.snapshot({MEATBALLS: 1, 9004204: 2})
+            state.request(HIGH, 1)
+            state.rules[HIGH] = Rule(4, 1)
+        self.tab.tabs.set_current("details")
+        self.tab._tick()
+        self.assertEqual(self.tab.details.item(0, 1).text(), "3")
+        self.tab.tabs.set_current("rules")
+        self.assertEqual(self.tab.rules.item(0, 1).text(), "3")
 
     def test_terminal_preserves_tab_and_text_cursors(self):
         for key in ("inventory", "details", "rules"):

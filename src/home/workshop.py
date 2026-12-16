@@ -3,12 +3,12 @@
 from dataclasses import dataclass, replace
 
 from src.data.feature_list import FeatureList
-from src.data.home_orders import BACKPACK_ITEMS
+from src.data.home_orders import BACKPACK_ITEMS, FOOD_PRIORITIES, output_ids
 from src.home.planner import PARTICLES, Batch
 from src.home.production import QUEUE_CAPACITY, QUEUE_SLOT_CENTERS, ProductionPanel
 from src.home.reading import HomeReadError, ratio, recognize
 from src.image.home_items import detail_area, item_score, reference_frame
-from src.image.home_recipes import material_choice_info, material_slot_selected, product_grade
+from src.image.home_recipes import ingredient_grade, material_choice_info, material_slot_selected, product_grade
 
 MATERIAL_CENTERS = ((1298, 361), (1349, 466), (1492, 495), (1612, 484))
 
@@ -32,11 +32,26 @@ class Workshop:
         return self.panel.wait_view(material_choice_info, "material picker")
 
     def _select(self, x, recipe):
-        self.task.click(x / 1920, 420 / 1080, after_sleep=0.12)
-        self.panel.wait_view(
-            lambda f: material_choice_info(f) and material_slot_selected(reference_frame(f), x),
-            "selected ingredient",
-        )
+        def click_option():
+            self.task.click(x / 1920, 420 / 1080, after_sleep=0.12)
+
+        click_option()
+        retry_at = self.task.active_time() + 0.5
+
+        def selected(frame):
+            nonlocal retry_at
+            if not material_choice_info(frame):
+                return False
+            if material_slot_selected(reference_frame(frame), x):
+                return True
+            # A picker can still be animating on its first readable frame.
+            # Only retry the option, never the confirmation or start button.
+            if retry_at is not None and self.task.active_time() >= retry_at:
+                retry_at = None
+                click_option()
+            return False
+
+        self.panel.wait_view(selected, "selected ingredient")
         self.task.click(0.729, 0.694, after_sleep=0.15)
         self.panel.wait_view(lambda f: self.panel.on_recipe(f, recipe), recipe.name)
 
@@ -109,20 +124,24 @@ class Workshop:
         self._select(x, job.recipe)
         return min(job.quantity, quantity)
 
-    def _choose_grade(self, job, grade):
-        frame = self.panel.refresh_quality(job.recipe, "low" if grade <= 2 else "high")
-        if product_grade(frame) == grade:
+    def _choose_grade(self, job, grade, priority, ingredients):
+        if priority:
+            self.panel.refresh_quality(job.recipe, priority, force=True)
             return
-        # All five grades share artwork. Recheck the result at the Start button.
-        for index, slot in enumerate(job.recipe.ingredients):
-            if not slot.affects_quality:
+        frame = self.panel.refresh_quality(job.recipe, "low" if grade <= 2 else "high")
+        for index, expected in ingredients:
+            if ingredient_grade(frame, index) == expected:
                 continue
             picker = self._picker(index)
-            x = 953 + (grade - 3) * 148
+            x = 953 + (expected - 3) * 148
             icon = BACKPACK_ITEMS[job.inputs[index][0]].icon
             if item_score(detail_area(picker, (x, 420, 102)), icon) < 0.62:
                 raise HomeReadError("Cannot identify the requested food ingredient")
             self._select(x, job.recipe)
+            frame = self.panel.wait_view(
+                lambda f, i=index, g=expected: self.panel.on_recipe(f, job.recipe) and ingredient_grade(f, i) == g,
+                "selected ingredient grade",
+            )
 
     def _choose_herb(self, index, key, recipe):
         picker = self._picker(index)
@@ -142,7 +161,13 @@ class Workshop:
         if not free:
             return None
         frame = self.panel.open_recipe(frame, job.recipe)
-        grade = BACKPACK_ITEMS[job.item].grade if len(job.recipe.products) > 1 else 0
+        priority = FOOD_PRIORITIES.get(job.item)
+        grade = BACKPACK_ITEMS[job.item].grade if not priority and len(job.recipe.products) > 1 else 0
+        ingredients = [
+            (i, BACKPACK_ITEMS[job.inputs[i][0]].grade)
+            for i, slot in enumerate(job.recipe.ingredients)
+            if slot.affects_quality
+        ]
         herbs = [
             key
             for slot, (key, _) in zip(job.recipe.ingredients, job.inputs, strict=True)
@@ -153,14 +178,19 @@ class Workshop:
             self._choose_wood(frame, job)
         elif any(key == PARTICLES for key, _ in job.inputs):
             quantity = self._choose_particles(job)
-        elif grade:
-            self._choose_grade(job, grade)
+        elif grade or priority:
+            self._choose_grade(job, grade, priority, ingredients)
         for index, key in enumerate(herbs):
             self._choose_herb(index, key, job.recipe)
 
         def selection_ok(current):
-            if grade and product_grade(current) != grade:
+            if any(ingredient_grade(current, i) != g for i, g in ingredients):
                 return False
+            if priority:
+                control = self.panel._quality_control(current)
+                return bool(control and control[0] == priority and product_grade(current))
+            if grade:
+                return product_grade(current) == grade and self.panel.no_upgrade_chance(current)
             if job.item == 350006:
                 return self._wood_matches(current, job.inputs[0][0])
             return all(
@@ -193,7 +223,7 @@ class Workshop:
             # The icon sits below the count's baseline on the tilted queue panel.
             y = round(1080 * QUEUE_SLOT_CENTERS[row.slot]) + 17
             area = detail_area(frame, (250 + 3 * row.slot, y, 80))
-            if item_score(area, BACKPACK_ITEMS[row.batch.item].icon) < 0.70:
+            if item_score(area, BACKPACK_ITEMS[output_ids(row.batch.item)[0]].icon) < 0.70:
                 return False
         return True
 

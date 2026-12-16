@@ -22,6 +22,7 @@ from src.image.stability import hamming_distance, perceptual_hash
 QUEUE_CAPACITY = 4
 IDLE_SLOT_BOX = (0.105, 0.510, 0.165, 0.866)
 QUALITY_SWITCH = (0.636, 0.483, 0.827, 0.546)
+UPGRADE_CHANCE = (0.758, 0.348, 0.877, 0.409)
 QUANTITY_ROW_Y = 0.762
 QUEUE_CLAIM_BOX = (0.210, 0.490, 0.248, 0.883)
 QUEUE_SLOT_CENTERS = tuple(0.540 + index * 0.092 for index in range(QUEUE_CAPACITY))
@@ -253,7 +254,10 @@ class ProductionPanel:
         value = self._text(frame, (0.730, 0.735, 0.798, 0.789))
         return int(value) if value.isdecimal() else None
 
-    def refresh_quality(self, recipe: HomeRecipe, target):
+    def no_upgrade_chance(self, frame):
+        return self._production_match("no_upgrade_chance", self._text(frame, UPGRADE_CHANCE))
+
+    def refresh_quality(self, recipe: HomeRecipe, target, *, force=False):
         control = None
 
         def at_priority(frame, priority=None):
@@ -269,9 +273,10 @@ class ProductionPanel:
         frame = self.wait_view(at_priority, "ingredient quality control")
         assert control is not None
         if control[0] == target:
-            if target == "low":
+            if target == "low" and not force:
                 return frame
-            priorities = ("low", "high")
+            # Manually changing a slot leaves the old priority label visible.
+            priorities = ("low" if target == "high" else "high", target)
         else:
             priorities = (target,)
         for priority in priorities:

@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
 from src.core.queue_plans import plan_names
 from src.core.user_data import QUEUE_PLANS_FILE
 from src.data.home_orders import BACKPACK_ITEMS, ITEM_RECIPES
+from src.gui.home_item_grid import priority_names
 from src.gui.queue_plan_dialogs import choose_plan_name, confirm_overwrite
 from src.home.terminal import terminal_store
 from src.patrol.store import patrol_store
@@ -451,7 +452,9 @@ class SuperQueueTab(CustomTab):
         if kind == "task":
             return {key: self.tr(t.name) for key, t in registered(self.executor).items()} if self.executor else {}
         if kind == "order":
-            return {str(key): f"{self.tr(BACKPACK_ITEMS[key].name)} · {key}" for key in ITEM_RECIPES}
+            choices = {str(key): f"{self.tr(BACKPACK_ITEMS[key].name)} · {key}" for key in ITEM_RECIPES}
+            choices.update({str(key): name for key, name in priority_names(self).items()})
+            return choices
         return _folders(route_store if kind == "route" else patrol_store)
 
     def set_plan(self, plan, name=""):

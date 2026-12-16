@@ -128,6 +128,9 @@ class HomeProductionModule(_LangModuleBaseT):
     hatch_card_prompt: re.Pattern[str]
     """(?=.*星结卡)(?=.*孵化)(?=.*消耗)"""
 
+    no_upgrade_chance: re.Pattern[str]
+    """升星概率[:：]?无"""
+
     prefer_low_quality: re.Pattern[str]
     """(?:优先低品质食材|优先低星(?:级)?食材)"""
 
